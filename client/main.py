@@ -1,0 +1,34 @@
+import argparse
+
+from shared import config as C
+
+
+def main():
+    parser = argparse.ArgumentParser(description="Last Zone graphical UDP client")
+    parser.add_argument("--host", default=C.LOCAL_HOST, help="initial server address")
+    parser.add_argument("--port", type=int, default=C.PORT, help="initial UDP port")
+    parser.add_argument("--name", default="", help="initial player name")
+    parser.add_argument("--test-mode", action="store_true")
+    parser.add_argument("--delay", type=int, choices=C.SIM_DELAYS, default=0)
+    parser.add_argument("--loss", type=int, choices=C.SIM_LOSSES, default=0)
+    parser.add_argument("--reorder", action="store_true")
+    parser.add_argument("--csv", metavar="PATH", help="save periodic network samples")
+    args = parser.parse_args()
+    if not 1 <= args.port <= 65535:
+        parser.error("UDP port must be between 1 and 65535.")
+    if (args.delay or args.loss or args.reorder) and not args.test_mode:
+        parser.error("Simulation options require --test-mode.")
+    try:
+        from client.game import Game
+    except ModuleNotFoundError as exc:
+        if exc.name == "pygame":
+            parser.exit(1, "Pygame is missing. Install it with pip install -r requirements.txt.\n")
+        raise
+    try:
+        Game(args).run()
+    except OSError as exc:
+        parser.exit(1, f"Could not run Last Zone: {exc}\n")
+
+
+if __name__ == "__main__":
+    main()

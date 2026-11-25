@@ -1,0 +1,46 @@
+"""Headless render smoke test. Requires the same Pygame package as the app."""
+from importlib.util import find_spec
+import os
+from types import SimpleNamespace
+import unittest
+from unittest.mock import patch
+
+
+@unittest.skipUnless(find_spec("pygame"), "Pygame is unavailable in this Python environment.")
+class ScreenTest(unittest.TestCase):
+    def test_draw_all_screens(self):
+        import pygame as pg
+
+        from client.game import Game
+        from client.game_client import GameClient
+        from shared.protocol import PLAYING, RESULTS
+
+        with patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy"}):
+            args = SimpleNamespace(name="Alice", host="127.0.0.1", port=5000, csv=None,
+                                   test_mode=True, delay=100, loss=10, reorder=False)
+            game = Game(args)
+            self.addCleanup(pg.quit)
+            self.addCleanup(game.drop_client)
+            for size in ((790, 500), (1280, 800)):
+                game.window = pg.display.set_mode(size, pg.RESIZABLE)
+                for page in ("menu", "join", "settings", "lost"):
+                    game.page = page
+                    game.renderer.draw(game, 1)
+            game.client = GameClient("127.0.0.1", 5000, "Alice")
+            game.client.id = game.client.host = 1
+            game.client.lobby = [[1, "Alice", 0, True, True], [2, "Bob", 1, True, True]]
+            game.page = "lobby"
+            game.renderer.draw(game, 1)
+            game.client.adopt(2, PLAYING)
+            state = {"time": 0, "left": 150000, "stage": 0, "next": 20000,
+                     "zone": [500, 350, 300],
+                     "p": [[1, 500, 450, 100, 100, 3], [2, 265, 255, 96, 100, 3]],
+                     "i": [[1, 0, 460, 440], [2, 1, 480, 460]], "rates": [200, 100]}
+            game.client.state = state
+            game.client.interpolation.push(state, 1)
+            game.page = "match"
+            game.renderer.draw(game, 1)
+            game.client.adopt(3, RESULTS)
+            game.client.result = {"winners": [1], "ranks": [[1, 1, 42100, 60], [2, 2, 42000, 0]]}
+            game.page = "results"
+            game.renderer.draw(game, 1)

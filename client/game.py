@@ -1,0 +1,275 @@
+from pathlib import Path
+import time
+
+import pygame as pg
+
+from client.game_client import GameClient
+from client.input_handler import movement
+from client.reconnect import ResumeStore, session_path
+from client.renderer import Renderer
+from network.simulator import Simulator
+from network.statistics import csv_writer
+from shared import config as C
+from shared.protocol import LOBBY, COUNTDOWN, PLAYING, RESULTS, RECONNECT_EXPIRED, name as valid_name
+
+
+class Game:
+    def __init__(self, args):
+        pg.display.init()
+        pg.font.init()
+        pg.display.set_caption(C.TITLE)
+        desktop_width, desktop_height = pg.display.get_desktop_sizes()[0]
+        initial_size = (max(C.MIN_WINDOW[0], min(C.VIEW_WIDTH, desktop_width - 80)),
+                        max(C.MIN_WINDOW[1], min(C.VIEW_HEIGHT, desktop_height - 110)))
+        self.window = pg.display.set_mode(initial_size, pg.RESIZABLE)
+        self.renderer = Renderer()
+        self.clock = pg.time.Clock()
+        self.fields = {"name": args.name or "", "host": args.host, "port": str(args.port)}
+        self.page = "menu"
+        self.focus = None
+        self.message = ""
+        self.client = None
+        self.resume_store = None
+        self.next_save = 0.0
+        self.running = True
+        self.quitting = False
+        self.requested_ready = None
+        self.requested_eid = None
+        self.spectating = None
+        self.csv_file = self.writer = None
+        self.csv_path = args.csv
+        self.csv_start = self.csv_next = 0.0
+        self.test_mode, self.delay, self.loss, self.reorder = (
+            args.test_mode, args.delay, args.loss, args.reorder)
+        self.overlay = args.test_mode
+
+    def open_csv(self):
+        if self.csv_path:
+            path = Path(self.csv_path)
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self.csv_file = path.open("w", newline="", encoding="utf-8")
+
+    def log_stats(self, now):
+        c = self.client
+        if not self.csv_file or not c or c.status != "connected" or now < self.csv_next:
+            return
+        self.csv_next = now + 1
+        if self.csv_start == 0:
+            self.csv_start = now
+        row = {
+            "seconds": round(now - self.csv_start, 3), "player": c.name, "phase": c.phase,
+            "delay_ms_each_way": self.delay if self.test_mode else 0,
+            "configured_loss_pct_each_way": self.loss if self.test_mode else 0,
+            "reorder": self.test_mode and self.reorder, **c.stats.row(c.latency, c.rates),
+        }
+        if not self.writer:
+            self.writer = csv_writer(self.csv_file, list(row))
+        self.writer.writerow(row)
+        self.csv_file.flush()
+
+    def change_focus(self, field=None):
+        self.focus = field
+        if field:
+            pg.key.start_text_input()
+        else:
+            pg.key.stop_text_input()
+
+    def edit(self, text):
+        active = self.focus
+        if active == "name":
+            self.fields[active] += "".join(ch for ch in text if ch.isprintable())
+            self.fields[active] = self.fields[active][:C.MAX_NAME]
+        elif active == "port":
+            self.fields[active] = (self.fields[active] + "".join(ch for ch in text if ch in "0123456789"))[:5]
+        elif active == "host":
+            self.fields[active] = (self.fields[active] + "".join(
+                ch for ch in text if ch.isascii() and (ch.isalnum() or ch in ".-")))[:253]
+
+    def drop_client(self):
+        if self.client:
+            self.client.close()
+            self.client = None
+        self.resume_store = None
+        self.next_save = 0.0
+        self.requested_ready = self.requested_eid = self.spectating = None
+
+    def begin_connection(self, now):
+        pname = self.fields["name"].strip()
+        host = self.fields["host"].strip()
+        if not valid_name(pname):
+            self.message = f"Enter a printable player name up to {C.MAX_NAME} characters."
+            return
+        if not host or not self.fields["port"].isdigit() or not 1 <= int(self.fields["port"]) <= 65535:
+            self.message = "Enter a server IPv4 address or hostname and a valid UDP port."
+            return
+        self.drop_client()
+        sim = Simulator(self.test_mode, self.delay, self.loss, self.reorder)
+        try:
+            self.client = GameClient(host, int(self.fields["port"]), pname, sim)
+        except OSError:
+            self.message = "Could not open a UDP connection. Check the server address."
+            return
+        self.message = ""
+        self.resume_store = ResumeStore(session_path(host, int(self.fields["port"]), pname))
+        self.client.token = self.resume_store.load()
+        self.client.connect(now, resume=self.client.token is not None)
+        self.change_focus()
+
+    def leave(self, now):
+        if self.resume_store:
+            self.resume_store.remove(self.client.token)
+        self.client.leave(now)
+
+    def request_quit(self, now):
+        self.quitting = True
+        if self.client and self.client.status == "connected":
+            self.leave(now)
+        else:
+            self.running = False
+
+    def action(self, action, now):
+        if action is None:
+            self.change_focus()
+            return
+        if action in self.fields:
+            self.change_focus(action)
+            return
+        self.change_focus()
+        if action in ("join", "settings", "menu"):
+            if self.page == "lost" or action == "menu":
+                self.drop_client()
+            self.page, self.message = action, ""
+            if action == "join":
+                self.change_focus("name")
+        elif action == "quit":
+            self.request_quit(now)
+        elif action == "connect":
+            self.begin_connection(now)
+        elif action == "resume":
+            self.client.connect(now, resume=True)
+            self.message = "Reconnecting…"
+        elif action in ("overlay", "test", "reorder"):
+            flag = "test_mode" if action == "test" else action
+            setattr(self, flag, not getattr(self, flag))
+        elif action in ("delay", "loss"):
+            options = C.SIM_DELAYS if action == "delay" else C.SIM_LOSSES
+            setattr(self, action, options[(options.index(getattr(self, action)) + 1) % len(options)])
+        elif self.client:
+            c = self.client
+            if action == "disconnect":
+                self.leave(now)
+            elif action == "ready":
+                mine = next((p[3] for p in c.lobby if p[0] == c.id), False)
+                target = not (mine if self.requested_ready is None else self.requested_ready)
+                self.requested_eid = c.ready(target, now)
+                self.requested_ready = target
+            elif action == "start":
+                c.control("START_REQUEST", now, epoch=c.epoch)
+            elif action == "return":
+                c.control("RETURN_LOBBY", now, epoch=c.epoch)
+
+    def spectate(self, step=0):
+        c = self.client
+        if not c or not c.state:
+            return
+        survivors = [p[0] for p in c.state["p"] if p[5] & 1]
+        if c.id in survivors or not survivors:
+            self.spectating = None
+        elif self.spectating not in survivors:
+            self.spectating = survivors[0]
+        elif step:
+            self.spectating = survivors[(survivors.index(self.spectating) + step) % len(survivors)]
+
+    def event(self, event, now):
+        if event.type == pg.QUIT:
+            self.request_quit(now)
+        elif event.type == pg.VIDEORESIZE:
+            width = max(C.MIN_WINDOW[0], event.w)
+            height = max(C.MIN_WINDOW[1], event.h)
+            if (width, height) != (event.w, event.h):
+                self.window = pg.display.set_mode((width, height), pg.RESIZABLE)
+        elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
+            self.action(self.renderer.view.action_at(event.pos, self.window), now)
+        elif event.type == pg.TEXTINPUT and self.focus:
+            self.edit(event.text)
+        elif event.type == pg.KEYDOWN:
+            self.keydown(event.key, now)
+
+    def keydown(self, key, now):
+        if key == pg.K_F3:
+            self.overlay = not self.overlay
+        elif self.page == "join":
+            if key == pg.K_BACKSPACE and self.focus:
+                self.fields[self.focus] = self.fields[self.focus][:-1]
+            elif key == pg.K_TAB:
+                order = list(self.fields)
+                self.change_focus(order[(order.index(self.focus) + 1) % len(order)] if self.focus else "name")
+            elif key == pg.K_RETURN and not self.client:
+                self.begin_connection(now)
+            elif key == pg.K_ESCAPE:
+                self.action("menu", now)
+        elif self.page in ("settings", "lost") and key == pg.K_ESCAPE:
+            self.action("menu", now)
+        elif self.page == "match" and self.client and not self.client.leaving:
+            if key in (pg.K_LSHIFT, pg.K_RSHIFT):
+                self.client.keys_changed(movement(), dash=True)
+            elif key in (pg.K_q, pg.K_e):
+                self.spectate(-1 if key == pg.K_q else 1)
+
+    def update(self, now):
+        c = self.client
+        if c is None:
+            return
+        c.keys_changed(movement() if self.page == "match" else 0)
+        c.update(now)
+        if c.status == "connected":
+            if self.resume_store and not c.leaving and now >= self.next_save:
+                self.resume_store.save(c.token)
+                self.next_save = now + C.SESSION_SAVE_INTERVAL
+            page = {LOBBY: "lobby", COUNTDOWN: "lobby", PLAYING: "match", RESULTS: "results"}[c.phase]
+            if self.page != page or self.requested_eid not in c.reliable.pending:
+                confirmed = next((p[3] for p in c.lobby if p[0] == c.id), None)
+                if confirmed == self.requested_ready or self.page != page:
+                    self.requested_ready = self.requested_eid = None
+            self.page = page
+            if page == "match":
+                self.spectate()
+            self.log_stats(now)
+        elif c.status == "left":
+            self.drop_client()
+            self.page, self.message = "join", ""
+            if self.quitting:
+                self.running = False
+        elif c.status in ("lost", "shutdown"):
+            self.page, self.message = "lost", c.error
+            if c.status == "shutdown" and self.resume_store:
+                self.resume_store.remove(c.token)
+            if self.quitting:
+                self.running = False
+        elif c.status == "failed":
+            self.message = c.error
+            if c.error == RECONNECT_EXPIRED and c.token and self.page == "join":
+                self.resume_store.remove(c.token)
+                c.token = None
+                c.connect(now)
+            elif self.page != "lost":
+                self.drop_client()
+        elif c.status == "connecting" and c.error:
+            self.message = c.error
+
+    def run(self):
+        try:
+            self.open_csv()
+            while self.running:
+                now = time.monotonic()
+                for event in pg.event.get():
+                    self.event(event, now)
+                self.update(now)
+                if self.running:
+                    self.renderer.draw(self, now)
+                self.clock.tick(C.FPS)
+        finally:
+            self.drop_client()
+            if self.csv_file:
+                self.csv_file.close()
+            pg.quit()

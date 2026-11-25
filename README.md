@@ -1,0 +1,70 @@
+# Last Zone
+
+**Last Zone** 是計算機網路期末專案。2～8 位玩家透過 UDP 加入同一台伺服器，在持續移動與縮小的安全區內生存。Pygame Client 負責輸入、繪圖和顯示網路統計。Server 負責位置、碰撞、道具、血量與排名。
+
+## 安裝
+
+需要 **Python 3.11 以上**。圖形 Client 使用 Pygame Community Edition，匯入名稱是 `pygame`。Server、協定測試和壓測工具只使用 Python 標準函式庫。
+
+在解壓縮後的 `LastZone` 資料夾開啟終端機。Windows PowerShell 可用以下指令建立虛擬環境。
+
+```powershell
+python --version
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+若目前終端機已啟用虛擬環境，也可以執行 `pip install -r requirements.txt`。macOS 和 Linux 的虛擬環境直譯器位於 `.venv/bin/python`。
+
+## 啟動一場遊戲
+
+打開一個終端機啟動 Server，再打開兩個終端機各啟動一個 Client。以下指令假設 `python` 已指向安裝依賴的環境。
+
+```text
+python -m server.main
+python -m client.main --name Alice
+python -m client.main --name Bob
+```
+
+Windows 也能使用 `run_server.bat`、`run_client.bat`。若專案內有 `.venv`，啟動腳本會自動選用裡面的 Python，也可以在腳本後面加上同樣的參數。
+
+1. 兩個視窗都選 **Join Game**。在同一台電腦時，Server Address 填 `127.0.0.1`，Port 填 `5000`，名稱各自不同。
+2. 按 **Connect**。成功加入後，第一位連上的玩家是 Host。
+3. 每位玩家按 **Ready**，Host 按 **Start Game**。倒數三秒後開局。
+4. **WASD** 移動，移動時按 **Shift** 衝刺。留在圓內以免扣血。補血包回復 25 HP，黃色道具提升速度 5 秒。
+5. **F3** 開關網路統計。淘汰後能繼續看全場，按 **Q / E** 切換標記的存活玩家。
+6. 看完排名後，Host 按 **Return to Lobby**，所有在線玩家會返回大廳並重新準備。
+
+一般回合為 150 秒。最後一名存活者獲勝。時間到時依序比較 HP 及與最終圓心的距離，兩者相同則並列。全員同一個 tick 淘汰時顯示無人生還的平局。
+
+## 同區網與斷線
+
+- Server 預設監聽所有 IPv4 介面 `0.0.0.0:5000`。同一區網的同學可在用戶端輸入主機的區域網路 IPv4 位址，例如由 Windows 的 `ipconfig` 查出。`0.0.0.0` 是監聽位址，用戶端應填實際位址。
+- Windows 防火牆如有提示，允許 Python 經私人網路接收連線。若需手動設定入站規則，使用 **UDP** 及 Server 的埠號。使用自訂埠時，Server 與 Client 的埠號要相符。
+- 跨網際網路可能需要路由器 UDP Port Forwarding 或其他網路設定。校園 Wi-Fi 的用戶端隔離、雙層 NAT 或 CGNAT 都可能讓傳輸無法直接抵達。
+- 按 **Disconnect** 會嘗試通知伺服器並釋出名額。連線中斷時，伺服器預設 4 秒後標記離線，再保留 20 秒。原視窗可按 **Reconnect**。若 Client 突然關閉，重開後使用相同名稱、位址與埠號，程式會嘗試用本機暫存的 Token 恢復該局。對局在這段時間仍持續。
+- Server 以 **Ctrl+C** 停止，並嘗試通知在線的 Client。客戶端也會透過收包逾時偵測異常中斷。
+
+## 課堂 Demo
+
+```powershell
+python -m server.main --host 0.0.0.0 --port 5000 --duration 45 --speed 200 --zone-damage 15 --max-players 8
+python -m client.main --name Alice --csv measurements/alice-base.csv
+python -m client.main --name Bob --test-mode --delay 100 --loss 10 --reorder --csv measurements/bob-impaired.csv
+```
+
+`--duration` 等比例調整所有縮圈階段。亦可在主選單的 **Settings** 開啟 **Test mode**，切換延遲、丟包和亂序，連線時套用。延遲設定是**單向**延遲，100 ms 雙向套用後，RTT 通常增加約 200 ms。
+
+## 測試與文件
+
+```text
+python -m unittest discover -s tests -v
+python -m tools.benchmark --players 8 --seconds 12 --delay 100 --loss 10 --reorder --finish --csv measurements/8p-impaired.csv
+```
+
+- [系統架構與 UDP Packet Flow](docs/ARCHITECTURE.md)
+- [JSON 封包格式、驗證規則與範例](docs/PROTOCOL.md)
+- [測試、CSV 欄位與 8～10 分鐘展示流程](docs/TESTING.md)
+- [本次執行結果與驗證範圍](docs/VERIFICATION.md)
+
+主要可調設定在 [shared/config.py](shared/config.py)。本版使用兩個快照做畫面插值。Client-side Prediction 屬於後續進階功能。

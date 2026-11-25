@@ -1,0 +1,80 @@
+# 系統架構
+
+```mermaid
+flowchart TD
+    UI["Pygame 與玩家輸入"] --> Client["UDP Client"]
+    Client <-->|"JSON datagrams"| Server["UDP Server"]
+    Server -->|"驗證與分派"| Lobby["大廳與工作階段"]
+    Lobby --> Rules["對局規則"]
+    Rules -->|"位置、安全區、道具、排名"| Server
+    Client -->|"快照與統計"| UI
+```
+
+| 層級 | 主要檔案 | 職責 |
+| --- | --- | --- |
+| 連線 | `server/udp_server.py`、`client/udp_client.py` | IPv4 UDP、非阻塞收發、JSON 驗證、來源端點、加入與 Session Token |
+| Server | `server/session.py`、`server/player_manager.py`、`server/lobby_manager.py` | 房主交接、Ready、倒數、工作階段、固定 Tick、快照與事件 |
+| 規則 | `server/game_manager.py`、`server/zone_manager.py`、`server/item_manager.py` | 位移、衝刺、道具、危險區扣血、淘汰與排名 |
+| Client | `client/game_client.py`、`client/interpolation.py`、`client/game.py`、`client/renderer.py`、`client/ui/` | 送完整按鍵狀態、接收結果、插值、觀戰、畫面與 CSV |
+| 通用 | `shared/config.py`、`shared/protocol.py`、`shared/models.py`、`shared/geometry.py` | 設定、雙向 Schema、資料模型、幾何與碰撞 |
+| 測試 | `network/`、`tools/benchmark.py`、`tests/` | ACK 重送、延遲、快照遺失估計、測試模式和測試工具 |
+
+### UDP Packet Flow
+
+```mermaid
+sequenceDiagram
+    participant C as Client
+    participant S as Server
+    C->>S: HELLO with Event ID
+    S-->>C: ACK
+    S-->>C: WELCOME with ID and token
+    C->>S: ACK for WELCOME
+    loop Lobby
+        S-->>C: LOBBY_STATE
+        C->>S: READY or START_REQUEST
+        S-->>C: ACK
+    end
+    S-->>C: MATCH_START
+    C->>S: ACK
+    loop Match
+        C->>S: INPUT and HEARTBEAT
+        S-->>C: STATE
+        C->>S: PING
+        S-->>C: PONG
+    end
+    S-->>C: MATCH_END
+    C->>S: ACK
+```
+
+伺服器對每個在線端點個別執行 `sendto`。固定 20 Hz 推進物理，10 Hz 送出快照。每輪處理有限數量的入站封包，積欠時分批補跑 Tick。畫面迴圈獨立以 60 FPS 為目標。遊戲使用單一伺服器事件迴圈來序列化多玩家輸入，跨作業系統的實際速率可在 F3 查看。
+
+Client 每次送當下完整的按鍵 bitmask，Server 只採用該局較新的 `seq`。逾時未收到操作則停用之前的按鍵。Shift 按下時遞增 `dash` 序號，後續 INPUT 接著帶最新值，讓一次封包遺失後仍能收到衝刺要求。斜向除以向量長度，碰撞按 X、Y 分軸解析以便沿牆滑動。小步進可避免衝刺直接穿越障礙物。
+
+Server 切換階段時選出新圓心，位移小於原半徑和新半徑之差，所以新圈完整包含在原圈內。伺服器對圓心及半徑隨時間插值，使用未取整的座標判定扣血。快照以像素整數傳給所有人。Client 使用最近快照向後渲染約 160 ms，對玩家與圈做線性插值。快照不足時沿用最近資料。不同 Client 可能短暫顯示不同時間點，但採用同一權威資料。
+
+### 房間與工作階段
+
+- 狀態依序為 `Lobby → Countdown → Playing → Results → Lobby`。每次切換增加 `epoch`。大廳倒數有玩家離開或逾時會取消，回到 Lobby 重設 Ready。
+- `ID + Token + UDP 來源端點` 一起比對。HELLO 恢復要求可攜帶原 Token 更新端點。保留期間並未暫停對局，斷線者不能操作，但仍可能遭圈外傷害。重連可恢復同一 ID，包含已被淘汰的狀態。
+- 房主以目前最早加入且在線的玩家為準。主動退出立即移出工作階段，在局內會遭淘汰。逾時後保留名額至重連期限，然後釋出。原始比賽名單保留到結算完成，便於顯示退出和逾時玩家的排名。
+- 控制事件用 Event ID 辨識。收件方重複 ACK，但只執行一次。ACK 證明封包收件，不代表指令符合房主與 Ready 等規則。Server 定期廣播房間狀態，Client 可用較高 `epoch` 恢復當前階段。房主要求重開後，Server 等在線端點確認結算或重送期滿，才送出新大廳。
+- Client 工作階段暫存於本機使用者設定目錄，供相同加入資料重開時使用。新端點需要等舊端點離線，才能取回相同玩家。正常退出會移除本機權杖。
+- 伺服器會丟棄過長、格式不符或未授權的封包。每個端點的令牌桶限制傳送頻率。權杖與資料是明文，這是課堂 LAN 協定，請在信任的網路環境使用。
+
+### 原始目錄
+
+```text
+LastZone/
+├── server/            UDP、玩家名單、大廳和對局規則
+├── client/            UDP Client、Pygame、介面和插值
+│   └── ui/
+├── shared/            設定、資料模型、幾何和協定
+├── network/           重送、RTT、統計與封包模擬
+├── tools/             實際 UDP 壓測與 CSV
+├── tests/             單元、協定、畫面和實際 Socket 測試
+├── docs/
+├── README.md
+├── requirements.txt
+├── run_server.bat
+└── run_client.bat
+```

@@ -1,0 +1,70 @@
+# 測試與課堂展示
+
+## 自動化測試
+
+```text
+python -m unittest discover -s tests -v
+```
+
+| 測試 | 預期結果 |
+| --- | --- |
+| `test_protocol.py` | 驗證欄位、範圍、UTF-8、來源方向、超長和重複鍵，確認 8 人快照在 1200 bytes 以下。 |
+| `test_rules.py`、`test_items_and_dash.py` | 驗證碰撞、斜向正規化、縮圈、扣血、勝負、道具、衝刺與 Ready 權限。 |
+| `test_network.py` | 用記憶體傳遞真正的 JSON datagram，以固定種子驗證 Join/ACK、10% 丟包、100 ms 單向延遲、亂序、多人狀態、重開、重連與清除逾時名額。 |
+| `test_connection.py` | 使用作業系統 UDP Socket，跑 2、4、8 個 Client 的完整對局。先測試本機能否接收 UDP；受限制時會顯示 Skip。 |
+| `test_ui.py` | 安裝 Pygame 後用 SDL dummy 畫各個畫面。額外使用可見視窗人工驗收操作手感、排版與選單。 |
+
+### 可重跑的實際網路實驗
+
+下列指令使用真實 loopback UDP。這些 headless Client 與圖形遊戲共用同一個 Client 網路程式。工具建立獨立的測試房間、確認每人 ID、輸入權威移動、比較同一 frame 的資料，`--finish` 另確認各端的排名。工具設定圈外傷害為零，以便持續收集樣本並固定在時間上限比較；正式遊戲採用預設傷害。
+
+```text
+python -m tools.benchmark --players 2 --seconds 12 --finish --csv measurements/2p.csv
+python -m tools.benchmark --players 4 --seconds 12 --finish --csv measurements/4p.csv
+python -m tools.benchmark --players 8 --seconds 12 --finish --csv measurements/8p.csv
+python -m tools.benchmark --players 8 --seconds 12 --delay 100 --loss 10 --reorder --finish --csv measurements/8p-impaired.csv
+```
+
+可用同樣的 `--seed` 比較不同設定。網路模擬在 Client 的傳出與接收路徑各執行一次，非阻塞佇列控制送達時間。亂序模式額外延遲部分封包 170 ms，使後發的封包有機會先到。預設模擬環境為關閉。
+
+### CSV 欄位與解讀
+
+| 欄位 | 意義與限制 |
+| --- | --- |
+| `seconds, player, phase` | 每位 Client 的採樣時間、名稱、階段。命令列工具另外記錄 `player_count`。 |
+| `delay_ms_each_way, configured_loss_pct_each_way, reorder` | 測試參數。單向 100 ms 預期往返增加約 200 ms，另受排程和亂序影響。 |
+| `sent_packets, received_packets, received_bytes` | 成功提交 OS Socket 的傳出筆數，以及通過模擬後應用程式收到的封包和 bytes。Bytes 不含 UDP/IP Header。 |
+| `rtt_ms, average_rtt_ms, min_rtt_ms, max_rtt_ms` | 依收到 PONG 的 PING 樣本計算，最多保留 120 筆。逾時或遺失的 PING 不進入統計。 |
+| `estimated_loss_pct` | 當局首個收到的 STATE 到目前最大 `frame` 間，`100 × (預期數 − 唯一收到數) / 預期數`。最近 256 frame 內的遲到封包可以修正缺口。未涵蓋首包前、最後封包後、其他訊息，亦可能暫時計入尚未到達的快照。 |
+| `out_of_order_packets` | 收到比最新 STATE 更舊或同序號的筆數。這些快照不覆寫畫面。 |
+| `server_tick_hz, snapshot_hz, max_state_bytes` | Server 的近期執行頻率與 Client 看到最大的 STATE JSON 封包。 |
+| `simulator_drops, control_retries` | 壓測工具額外記錄模擬器丟棄數和 Client 可靠事件重送數。含兩個方向的模擬丟棄，與 STATE 的估計丟包率定義不同。 |
+
+可將基準與受損網路的 CSV 按 Client 分組，畫 RTT 隨時間、最大 STATE bytes 和範圍內的估計丟包率。實際已跑的結果見 [VERIFICATION.md](VERIFICATION.md)。
+
+## 實機驗收
+
+1. 同機開 Server 與至少兩個圖形 Client，確認地址欄、房主限制與倒數。
+2. 操作 WASD，在另一個視窗查看位置。按 Shift 確認體力消耗與回復。移到圈外扣血，再進圈確認傷害停止。
+3. 讓至少一人淘汰。檢查觀戰、全部客戶端的排名及回大廳重開。三人以上較容易展示觀戰。
+4. 以同區網的兩台機器重做。防火牆若阻擋，確認 Server 的入站 UDP 埠和兩台機器的 IPv4。
+5. 測試正常退出、模擬暫時中斷、重連與等待保留期滿。暫時中斷情境可用測試套件自動重現，或以 LAN Client 暫時失去本地連線的方式驗收。
+6. 用延遲、丟包、亂序兩種設定對照 Debug Overlay，再匯出 CSV。關閉 Server，觀察收到關機通知或連線逾時的處理。
+
+## 8～10 分鐘展示
+
+| 時間 | 操作 |
+| --- | --- |
+| 0:00–1:30 | 啟動 Server、兩或三個 Client，示範 UDP Join、房主與 Ready。 |
+| 1:30–4:00 | 開啟 45 秒對局，依序展示同步位置、平滑縮圈、扣血、衝刺、淘汰或結算。 |
+| 4:00–6:30 | 開 F3，比較正常 Client 和模擬 100 ms、10% 丟包、亂序的另一個 Client。 |
+| 6:30–8:30 | 展示可靠事件重送、Socket 壓測結果與 CSV 欄位。 |
+| 8:30–10:00 | 現場改一項參數，重開 Server 或使用新參數重跑對局。 |
+
+| 現場修改 | 位置 |
+| --- | --- |
+| 快速縮圈或改變移動速度 | `--duration 45 --speed 230`，或 `shared/config.py` 的 `ZONE_STAGES` / `MOVE_SPEED` |
+| 圈外傷害、最大玩家數 | `--zone-damage 15 --max-players 4` |
+| 100 ms 延遲、10% 丟包、亂序 | Client Settings 預設，或 `--test-mode --delay 100 --loss 10 --reorder` |
+| 看 JSON 驗證與重送 | `shared/protocol.py`、`network/reliability.py`、`server/main.py --debug` 提供拒收紀錄 |
+| 比較快照速率或插值 | `shared/config.py` 的 `TICK_RATE`、`SNAPSHOT_RATE`、`INTERPOLATION_DELAY` |
