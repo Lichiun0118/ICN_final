@@ -23,6 +23,7 @@ python -m unittest discover -s tests -v
 python -m tools.benchmark --players 2 --seconds 12 --finish --csv measurements/2p.csv
 python -m tools.benchmark --players 4 --seconds 12 --finish --csv measurements/4p.csv
 python -m tools.benchmark --players 8 --seconds 12 --finish --csv measurements/8p.csv
+python -m tools.benchmark --players 8 --seconds 12 --delay 100 --finish --csv measurements/8p-delay.csv
 python -m tools.benchmark --players 8 --seconds 12 --delay 100 --loss 10 --reorder --finish --csv measurements/8p-impaired.csv
 ```
 
@@ -43,6 +44,10 @@ python -m tools.benchmark --players 8 --seconds 12 --delay 100 --loss 10 --reord
 | `simulator_drops, control_retries` | 壓測工具額外記錄模擬器丟棄數和 Client 可靠事件重送數。含兩個方向的模擬丟棄，與 STATE 的估計丟包率定義不同。 |
 
 可將基準與受損網路的 CSV 按 Client 分組，畫 RTT 隨時間、最大 STATE bytes 和範圍內的估計丟包率。實際已跑的結果見 [VERIFICATION.md](VERIFICATION.md)。
+
+### GitHub Actions
+
+`.github/workflows/tests.yml` 在每次 push、Pull Request 或手動觸發時執行。矩陣為 Ubuntu 與 Windows、Python 3.11 與 3.13，各自安裝 `requirements.txt`、跑完整測試，再以 8 人、100 ms 延遲、10% 丟包與亂序跑一次 6 秒的實際 UDP 壓測。Pygame 以 SDL dummy 驅動執行，不需要螢幕。壓測 CSV 會上傳為 Actions artifact，可在該次執行的頁面下載。
 
 ## 實機驗收
 
