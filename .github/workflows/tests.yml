@@ -28,9 +28,9 @@ jobs:
       SDL_AUDIODRIVER: dummy
       PYTHONIOENCODING: utf-8
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python }}
           cache: pip
@@ -46,7 +46,7 @@ jobs:
           python -m tools.benchmark --players 8 --seconds 6 --delay 100 --loss 10
           --reorder --finish --csv measurements/ci-8p-impaired.csv
 
-      - uses: actions/upload-artifact@v4
+      - uses: actions/upload-artifact@v7
         if: always()
         with:
           name: benchmark-${{ matrix.os }}-py${{ matrix.python }}
