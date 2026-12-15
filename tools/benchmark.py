@@ -2,7 +2,7 @@
 import argparse
 from pathlib import Path
 import socket
-from time import monotonic, sleep
+from time import perf_counter, sleep  # time.monotonic() only ticks every 15.6 ms on Windows
 
 from client.game_client import GameClient
 from network.simulator import Simulator
@@ -36,8 +36,8 @@ class Experiment:
             client.update(now)
 
     def wait(self, test, timeout, label):
-        deadline = monotonic() + timeout
-        while (now := monotonic()) < deadline:
+        deadline = perf_counter() + timeout
+        while (now := perf_counter()) < deadline:
             self.step(now)
             if test():
                 return now
@@ -52,7 +52,7 @@ class Experiment:
                   C.CONNECT_TIMEOUT + 2, "all clients to join")
         if len({c.id for c in self.clients}) != count:
             raise RuntimeError("Server assigned duplicate player IDs.")
-        now = monotonic()
+        now = perf_counter()
         for client in self.clients:
             client.ready(True, now)
         host = next(c for c in self.clients if c.id == c.host)
@@ -68,7 +68,7 @@ class Experiment:
         positions = {}
         moved = set()
         writer = None
-        while (now := monotonic()) < end:
+        while (now := perf_counter()) < end:
             elapsed = now - start
             for index, client in enumerate(self.clients):
                 heading = int(elapsed / 1.2) + index

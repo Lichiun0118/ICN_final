@@ -19,7 +19,7 @@ class SocketConnectionTest(unittest.TestCase):
         server = GameServer("127.0.0.1", 0, C.Rules(duration=5), seed=11)
         self.addCleanup(server.close)
         clients = [GameClient(*server.address, f"Player{i}") for i in range(count)]
-        now = time.monotonic()
+        now = time.perf_counter()
         for client in clients:
             self.addCleanup(client.close)
             client.connect(now)

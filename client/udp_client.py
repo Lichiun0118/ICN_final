@@ -27,7 +27,7 @@ class UDPClient:
         self.deadline = self.last_seen = self.next_heartbeat = 0
 
     def connect(self, now=None, resume=False):
-        now = time.monotonic() if now is None else now
+        now = time.perf_counter() if now is None else now
         self.reliable.pending.clear()
         self.simulator.queue.clear()
         self.status, self.error = "connecting", ""
@@ -92,7 +92,7 @@ class UDPClient:
         pass
 
     def update(self, now=None):
-        now = time.monotonic() if now is None else now
+        now = time.perf_counter() if now is None else now
         self.clock = now
         if self.status == "connecting" and now >= self.deadline:
             self.status, self.error = "failed", "Connection timed out. Check the server IP and UDP port."
