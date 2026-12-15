@@ -59,7 +59,7 @@ HELLO、READY、START_REQUEST、RETURN_LOBBY、LEAVE 和伺服器的 WELCOME、M
 {"v":2,"t":"START_REQUEST","id":1,"token":"111111111111111111111111","eid":"dddddddddddddddddddddddd","epoch":0}
 {"v":2,"t":"MATCH_START","eid":"eeeeeeeeeeeeeeeeeeeeeeee","epoch":2,"duration":150000,"speed":200.0}
 {"v":2,"t":"INPUT","id":1,"token":"111111111111111111111111","epoch":2,"seq":21,"keys":9,"dash":0}
-{"v":2,"t":"STATE","epoch":2,"tick":40,"frame":21,"time":2000,"left":148000,"zone":[500,350,300],"stage":0,"next":18000,"p":[[1,606,291,100,100,3],[2,294,347,100,100,3]],"ack":[[1,38],[2,37]],"i":[[1,0,600,410]],"rates":[200,100]}
+{"v":2,"t":"STATE","epoch":2,"tick":40,"frame":21,"time":2000,"left":148000,"zone":[500,350,300],"stage":0,"next":18000,"p":[[1,606,291,100,100,3],[2,294,347,100,100,3]],"ack":[[1,38],[2,37]],"i":[[1,0,600,410]],"rates":[200,200]}
 {"v":2,"t":"ZONE_UPDATE","eid":"ffffffffffffffffffffffff","epoch":2,"stage":1,"target":[480,380,230],"end":50000}
 {"v":2,"t":"PLAYER_ELIMINATED","eid":"0123456789abcdef01234567","epoch":2,"player":2,"cause":"zone"}
 {"v":2,"t":"MATCH_END","eid":"123456789abcdef012345678","epoch":3,"winners":[1],"ranks":[[1,1,51200,83],[2,2,51200,0]]}

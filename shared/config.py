@@ -27,7 +27,8 @@ COLORS = ((98, 228, 183), (252, 189, 103), (117, 184, 255), (243, 143, 170),
           (190, 167, 255), (235, 226, 126), (106, 216, 236), (221, 231, 237))
 
 # The client sends one INPUT per server tick so its prediction can replay inputs 1:1.
-TICK_RATE, SNAPSHOT_RATE, FPS = 20, 10, 60
+# Snapshots every tick: other players are drawn closer to real time (see docs/VERIFICATION.md).
+TICK_RATE, SNAPSHOT_RATE, FPS = 20, 20, 60
 MAX_DATAGRAM = 1200
 MAX_NAME = 16
 HEARTBEAT_INTERVAL, PING_INTERVAL, LOBBY_INTERVAL = 0.75, 0.85, 0.35
@@ -39,7 +40,7 @@ INPUT_QUEUE = 8  # older queued inputs beyond this are dropped
 INPUT_GAP_FILL = 2  # missing seqs repeated with the newest keys after a lost INPUT
 RETRY_INTERVAL, RELIABLE_TIMEOUT = 0.25, 6.5
 RATE_PER_PEER, RATE_BURST, RECEIVE_BUDGET = 75, 100, 128
-INTERPOLATION_DELAY = 0.16
+INTERPOLATION_DELAY = 0.10  # two snapshot intervals: survives one lost snapshot
 PREDICTION_SMOOTHING = 0.1  # seconds for a correction to fade by 63%
 PREDICTION_SNAP = 80  # px; larger corrections jump instead of sliding
 SIM_DELAYS = (0, 50, 100, 200)

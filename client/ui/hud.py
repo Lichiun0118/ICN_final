@@ -43,6 +43,7 @@ def draw(v, app, state, now):
             f"RTT avg/min/max   {summary}",
             f"Estimated loss   {data['estimated_loss_pct']:.1f}%",
             f"Old frames   {data['out_of_order_packets']}",
+            f"Interp hold   {c.interpolation.starved_pct:.1f}%",
             f"Tick / snapshot   {data['server_tick_hz']:.1f} / {data['snapshot_hz']:.1f} Hz",
             f"Max STATE   {data['max_state_bytes']} B",
             f"Retries   {c.reliable.retries}",
@@ -50,7 +51,7 @@ def draw(v, app, state, now):
                                else "off"),
         ]
         for index, line in enumerate(rows):
-            v.label(line, x, 391 + index * 24, 15, MUTED, width=208)
+            v.label(line, x, 391 + index * 21, 15, MUTED, width=208)
     notes = [(pid, cause) for stamp, pid, cause in c.notes if now - stamp < 5]
     for index, (pid, cause) in enumerate(notes[-3:]):
         reason = {"zone": "eliminated", "left": "left the match", "timeout": "timed out"}[cause]

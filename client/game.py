@@ -62,6 +62,7 @@ class Game:
             "configured_loss_pct_each_way": self.loss if self.test_mode else 0,
             "reorder": self.test_mode and self.reorder, **c.stats.row(c.latency, c.rates),
             "prediction_error_px": c.prediction_error,
+            "starved_pct": round(c.interpolation.starved_pct, 2),
         }
         if not self.writer:
             self.writer = csv_writer(self.csv_file, list(row))

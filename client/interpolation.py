@@ -7,6 +7,8 @@ class Interpolation:
     def __init__(self):
         self.states = deque(maxlen=32)
         self.offset = None
+        self.target = None  # match time in ms the last sample showed
+        self.samples = self.starved = 0
 
     def push(self, state, now):
         self.states.append(state)
@@ -14,10 +16,19 @@ class Interpolation:
         # Follow the fastest recent delivery path and slowly track clock drift.
         self.offset = clock_offset if self.offset is None else min(clock_offset, self.offset + 0.001)
 
+    @property
+    def starved_pct(self):
+        return self.starved * 100 / self.samples if self.samples else 0.0
+
     def sample(self, now):
         if not self.states:
             return None
         target = (now - self.offset - C.INTERPOLATION_DELAY) * 1000
+        self.target = target
+        self.samples += 1
+        # Starved: the newest snapshot is already in the past, so the drawing holds still.
+        if target > self.states[-1]["time"]:
+            self.starved += 1
         while len(self.states) > 2 and self.states[1]["time"] <= target:
             self.states.popleft()
         left = self.states[0]

@@ -232,6 +232,9 @@ class NetworkUnitTests(unittest.TestCase):
         self.assertAlmostEqual(middle["p"][0][1], 10)
         self.assertAlmostEqual(middle["zone"][2], 190)
         self.assertEqual(interp.sample(20)["p"][0][1], 20)
+        # Only the last sample ran past the newest snapshot, so the drawing held still once.
+        self.assertEqual((interp.samples, interp.starved), (2, 1))
+        self.assertAlmostEqual(interp.starved_pct, 50)
         sim = Simulator(True, 100, 0)
         received = []
         sim.submit(10, received.append, "message")

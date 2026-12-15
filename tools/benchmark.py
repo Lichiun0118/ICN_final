@@ -1,5 +1,6 @@
 """Drive one real IPv4 UDP server and multiple real UDP clients on loopback."""
 import argparse
+from math import hypot
 from pathlib import Path
 import socket
 from time import perf_counter, sleep  # time.monotonic() only ticks every 15.6 ms on Windows
@@ -24,6 +25,29 @@ def require_loopback():
             raise RuntimeError("This environment could not receive a UDP loopback datagram.") from exc
         if data != b"last-zone":
             raise RuntimeError("Unexpected response to the UDP loopback check.")
+
+
+class View:
+    """Accumulates how far behind the interpolated other players are drawn."""
+
+    def __init__(self):
+        self.frames = self.lag = self.error = self.points = 0
+
+    def observe(self, client, actual, server_ms, now):
+        state = client.interpolation.sample(now)
+        if state is None:
+            return
+        self.frames += 1
+        self.lag += server_ms - client.interpolation.target
+        for pid, x, y, *_ in state["p"]:
+            if pid != client.id and pid in actual:
+                self.error += hypot(x - actual[pid][0], y - actual[pid][1])
+                self.points += 1
+
+    def row(self, client):
+        return {"display_lag_ms": round(self.lag / self.frames, 1) if self.frames else 0.0,
+                "others_error_px": round(self.error / self.points, 2) if self.points else 0.0,
+                "starved_pct": round(client.interpolation.starved_pct, 2)}
 
 
 class Experiment:
@@ -68,6 +92,10 @@ class Experiment:
         positions = {}
         moved = set()
         writer = None
+        # How the other players look on each client's screen, sampled at the 60 FPS frame rate.
+        views = {c.id: View() for c in self.clients}
+        next_frame = start
+        rx_start = {c.id: c.stats.bytes for c in self.clients}
         while (now := perf_counter()) < end:
             elapsed = now - start
             for index, client in enumerate(self.clients):
@@ -85,6 +113,12 @@ class Experiment:
                 local = next(p for p in client.state["p"] if p[0] == client.id)
                 if positions.setdefault(client.id, local[1:3]) != local[1:3]:
                     moved.add(client.id)
+            match = self.server.match
+            if now >= next_frame and match is not None and match.result is None:
+                next_frame = now + 1 / C.FPS
+                actual = {p.id: (p.x, p.y) for p in match.players}
+                for client in self.clients:
+                    views[client.id].observe(client, actual, match.elapsed * 1000, now)
             if len(recent) > 32:
                 floor = max(recent) - 20
                 recent = {frame: state for frame, state in recent.items() if frame > floor}
@@ -99,7 +133,10 @@ class Experiment:
                            "reorder": args.reorder, "simulator_drops": client.simulator.dropped,
                            "control_retries": client.reliable.retries,
                            **client.stats.row(client.latency, client.rates),
-                           "prediction_error_px": client.prediction_error}
+                           "prediction_error_px": client.prediction_error,
+                           "snapshot_rate": C.SNAPSHOT_RATE,
+                           "interp_delay_ms": round(C.INTERPOLATION_DELAY * 1000),
+                           **views[client.id].row(client)}
                     if writer is None:
                         writer = csv_writer(save, list(row))
                     writer.writerow(row)
@@ -122,6 +159,14 @@ class Experiment:
         if errors:
             print(f"Prediction correction per snapshot: mean {sum(errors) / len(errors):.2f} px, "
                   f"worst client {max(errors):.2f} px")
+        seconds = perf_counter() - start
+        rows = [views[c.id].row(c) for c in self.clients]
+        mean = lambda key: sum(r[key] for r in rows) / len(rows)
+        rx = sum(c.stats.bytes - rx_start[c.id] for c in self.clients) / len(self.clients) / seconds
+        print(f"Others shown {mean('display_lag_ms'):.0f} ms behind the server, "
+              f"{mean('others_error_px'):.1f} px from their true position; "
+              f"starved {mean('starved_pct'):.1f}% of frames; RX {rx / 1000:.2f} KB/s per client "
+              f"({C.SNAPSHOT_RATE} Hz snapshots, {C.INTERPOLATION_DELAY * 1000:.0f} ms delay)")
         print(f"CSV: {args.csv}")
 
 
@@ -134,10 +179,17 @@ def main():
     parser.add_argument("--reorder", action="store_true")
     parser.add_argument("--finish", action="store_true", help="verify the result at the match time limit")
     parser.add_argument("--seed", type=int, default=17)
+    parser.add_argument("--snapshot-rate", type=int, choices=(5, 10, 20), default=C.SNAPSHOT_RATE,
+                        help="STATE snapshots per second (server tick is %d Hz)" % C.TICK_RATE)
+    parser.add_argument("--interp-delay", type=int, default=round(C.INTERPOLATION_DELAY * 1000),
+                        help="how far behind, in ms, clients draw the other players")
     parser.add_argument("--csv", type=Path, required=True)
     args = parser.parse_args()
     if not 5 <= args.seconds <= 3500:
         parser.error("--seconds must be between 5 and 3500")
+    if not 0 <= args.interp_delay <= 1000:
+        parser.error("--interp-delay must be between 0 and 1000 ms")
+    C.SNAPSHOT_RATE, C.INTERPOLATION_DELAY = args.snapshot_rate, args.interp_delay / 1000
     clients = []
     server = None
     try:

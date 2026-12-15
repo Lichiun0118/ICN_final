@@ -69,4 +69,4 @@ python -m tools.benchmark --players 8 --seconds 12 --delay 100 --loss 10 --reord
 
 每次 push 與 Pull Request 會由 GitHub Actions 在 Ubuntu 和 Windows 上自動執行上述測試與一次 UDP 壓測，設定見 [.github/workflows/tests.yml](.github/workflows/tests.yml)。
 
-主要可調設定在 [shared/config.py](shared/config.py)。其他玩家使用兩個快照做畫面插值，自己的角色使用 Client-side Prediction 立即移動，再以 Server 快照校正，細節見架構文件。
+主要可調設定在 [shared/config.py](shared/config.py)。其他玩家以每秒 20 次的快照、晚 100 ms 做畫面插值，自己的角色使用 Client-side Prediction 立即移動，再以 Server 快照校正，細節見架構文件。
