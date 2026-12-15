@@ -12,6 +12,7 @@ python -m unittest discover -s tests -v
 | `test_rules.py`、`test_items_and_dash.py` | 驗證碰撞、斜向正規化、縮圈、扣血、勝負、道具、衝刺與 Ready 權限。 |
 | `test_network.py` | 用記憶體傳遞真正的 JSON datagram，以固定種子驗證 Join/ACK、10% 丟包、100 ms 單向延遲、亂序、多人狀態、重開、重連與清除逾時名額。 |
 | `test_connection.py` | 使用作業系統 UDP Socket，跑 2、4、8 個 Client 的完整對局。先測試本機能否接收 UDP；受限制時會顯示 Skip。 |
+| `test_prediction.py` | 逐 tick 比對預測與 Server 的移動、碰撞與衝刺，驗證重播未確認輸入、平滑校正與大幅校正時直接對齊。`test_network.py` 另在 100 ms 延遲、10% 丟包與亂序下確認預測停止後與權威位置一致。 |
 | `test_ui.py` | 安裝 Pygame 後用 SDL dummy 畫各個畫面。額外使用可見視窗人工驗收操作手感、排版與選單。 |
 
 ### 可重跑的實際網路實驗
@@ -38,6 +39,7 @@ python -m tools.benchmark --players 8 --seconds 12 --delay 100 --loss 10 --reord
 | `estimated_loss_pct` | 當局首個收到的 STATE 到目前最大 `frame` 間，`100 × (預期數 − 唯一收到數) / 預期數`。最近 256 frame 內的遲到封包可以修正缺口。未涵蓋首包前、最後封包後、其他訊息，亦可能暫時計入尚未到達的快照。 |
 | `out_of_order_packets` | 收到比最新 STATE 更舊或同序號的筆數。這些快照不覆寫畫面。 |
 | `server_tick_hz, snapshot_hz, max_state_bytes` | Server 的近期執行頻率與 Client 看到最大的 STATE JSON 封包。 |
+| `prediction_error_px` | 自己角色最近 50 次快照校正的平均距離（px）。越小代表預測越準，淘汰後或尚未開始預測時為空白。 |
 | `simulator_drops, control_retries` | 壓測工具額外記錄模擬器丟棄數和 Client 可靠事件重送數。含兩個方向的模擬丟棄，與 STATE 的估計丟包率定義不同。 |
 
 可將基準與受損網路的 CSV 按 Client 分組，畫 RTT 隨時間、最大 STATE bytes 和範圍內的估計丟包率。實際已跑的結果見 [VERIFICATION.md](VERIFICATION.md)。

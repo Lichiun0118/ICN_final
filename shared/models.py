@@ -1,3 +1,4 @@
+from collections import deque
 from dataclasses import dataclass, field
 
 from network.reliability import Reliability
@@ -27,9 +28,10 @@ class Player:
     died_at: float = 0
     input_seq: int = -1
     keys: int = 0
-    input_at: float = 0
     dash_seq: int = 0
-    dash_requested: bool = False
+    steps: deque = field(default_factory=deque)  # queued (seq, keys, dash)
+    applied_seq: int = 0
+    input_budget: float = 0
     dash_left: float = 0
     boost_left: float = 0
 

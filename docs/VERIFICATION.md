@@ -4,7 +4,7 @@
 
 ## 自動化驗收
 
-`python -m unittest discover -s tests -v` 共 27 個測試全部通過，沒有 Skip，耗時約 3.5 秒。
+`python -m unittest discover -s tests -v` 共 32 個測試全部通過，沒有 Skip，耗時約 3.5 秒。其中 5 個為預測移動新增的測試，見下方「預測移動」。
 
 | 範圍 | 本次結果 |
 | --- | --- |
@@ -15,7 +15,7 @@
 
 ## 實際 UDP 壓測
 
-以下結果來自 `tools.benchmark`，使用真實 loopback UDP Socket、一個 Server 與多個 headless Client，指令見 [TESTING.md](TESTING.md)。每組 12 秒，種子 17，`--finish` 確認各端都收到相同的 MATCH_END 排名。四組均完成，所有 Client 皆觀察到權威移動，同一 frame 的快照內容各端一致。
+下表為協定 v1（加入預測移動之前）的結果。v2 的結果見下方「預測移動」。以下結果來自 `tools.benchmark`，使用真實 loopback UDP Socket、一個 Server 與多個 headless Client，指令見 [TESTING.md](TESTING.md)。每組 12 秒，種子 17，`--finish` 確認各端都收到相同的 MATCH_END 排名。四組均完成，所有 Client 皆觀察到權威移動，同一 frame 的快照內容各端一致。
 
 | 設定 | 各端平均 RTT 的平均值 | 平均 RTT 範圍 | 估計丟包率平均（範圍） | 舊快照合計 | 模擬器丟棄合計 | 控制事件重送合計 | 最大 STATE |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -53,6 +53,20 @@
 
 逐秒樣本見 [verification-simulated.csv](verification-simulated.csv)。受損組的平均 RTT 與本次實際 UDP 結果（322.9 ms）一致。
 
-## 進階項目
+## 預測移動（協定 v2）
 
-Client-side Prediction 本版未實作。移動使用權威快照與畫面插值，傷害、道具、淘汰及結果由 Server 判定。
+自己的角色改用 Client-side Prediction，設計見 [ARCHITECTURE.md](ARCHITECTURE.md)。傷害、道具、淘汰及結果仍由 Server 判定。
+
+- `test_prediction.py` 以同一組按鍵、兩次衝刺與撞牆路線逐 tick 比對，125 個 tick 的預測位置與 Server 位置誤差都在 10⁻⁶ px 以內。
+- `test_network.py` 在 100 ms 單向延遲、10% 丟包與亂序下讓 Client 換四個方向移動，停止輸入後預測位置與 Server 權威位置相差小於 1.5 px（快照座標取整）。
+- 8 人實際 loopback UDP 壓測（12 秒、種子 17）結果如下。校正距離是每收到一個快照，預測位置被修正的距離，取各 Client 最近 50 次的平均。
+
+| 設定 | 各端平均校正 | 最差的 Client | 最大 STATE |
+| --- | ---: | ---: | ---: |
+| 8 人，基準 | 0.02 px | 0.16 px | 439 B |
+| 8 人，100 ms 單向 | 0.06 px | 0.44 px | 439 B |
+| 8 人，100 ms 單向／10% 丟包／亂序 | 1.40 px | 2.54 px | 429 B |
+
+基準與單純延遲下預測幾乎不需校正。剩下的校正來自遺失或亂序的 INPUT：Server 以新按鍵補上缺號，若玩家剛好在遺失的那幾步換了方向，就會和 Client 的紀錄不同。以預設速度 200 px/s 計算，一個 tick 移動 10 px，平均校正約為其七分之一，並在 0.1 秒內淡出。
+
+試玩時曾發現角色偶爾跳動。當時 Server 每個 tick 只採用最新收到的 INPUT，延遲造成 INPUT 成批抵達時，有的被跳過、有的被重複使用，於是每隔一陣子就要修正一整個 tick（10–14 px）。改為一筆 INPUT 走一步、並以 `perf_counter()` 計時後，以獨立的 Server 程序實測：100 ms 延遲下的校正從偶發 10–14 px 降為 0，10% 丟包下平均 0.12 px；無延遲時每畫格移動距離的標準差從 1.03 px 降為 0.51 px，畫面更平順。STATE 因新增 `ack` 欄位，最大值由 367 B 增為 439 B；欄位推至上限的 8 人快照仍低於 1200 bytes。

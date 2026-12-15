@@ -98,6 +98,23 @@ class WireTests(unittest.TestCase):
         self.assertGreater(host.epoch, original_epoch)
         self.assertIsNone(host.result)
 
+    def test_prediction_tracks_server_through_delay_and_loss(self):
+        host = self.room(2, simulated=True)
+        self.start(host)
+        self.pump(1, lambda: host.prediction is not None and host.prediction.body is not None)
+        plan = (RIGHT, DOWN, LEFT | UP, RIGHT | DOWN)
+        for keys in plan:
+            host.keys_changed(keys)
+            self.pump(0.8)
+        host.keys_changed(0)
+        self.pump(1.5)
+        server = self.server.players.members[host.id]
+        body = host.prediction.body
+        # Once input stops, prediction and authority agree to within the snapshot rounding.
+        self.assertLess(hypot(body.x - server.x, body.y - server.y), 1.5)
+        self.assertIsNotNone(host.prediction_error)
+        self.assertLess(host.prediction_error, C.PREDICTION_SNAP)
+
     def test_invalid_input_is_ignored_and_ready_revision_is_ordered(self):
         host = self.room(2)
         other = next(c for c in self.clients if c is not host)

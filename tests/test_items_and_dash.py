@@ -2,7 +2,7 @@ from math import hypot
 from random import Random
 import unittest
 
-from server.game_manager import Match
+from server.game_manager import Match, queue_input
 from shared import config as C
 from shared.geometry import clear
 from shared.models import Item, Player, RIGHT
@@ -46,13 +46,14 @@ class ItemsAndDashTests(unittest.TestCase):
         self.assertEqual(self.p.boost_left, 0)
 
     def test_dash_consumes_stamina_then_regenerates(self):
-        self.p.keys, self.p.input_at, self.p.dash_requested = RIGHT, 1, True
+        queue_input(self.p, 1, RIGHT, 1)
         origin = self.p.x, self.p.y
         self.match.advance(1)
         self.assertAlmostEqual(hypot(self.p.x - origin[0], self.p.y - origin[1]),
                                C.MOVE_SPEED * C.DASH_MULTIPLIER / C.TICK_RATE)
         self.assertEqual(self.p.stamina, C.MAX_STAMINA - C.DASH_COST)
-        for _ in range(8):
+        for seq in range(2, 10):
+            queue_input(self.p, seq, 0, 1)
             self.match.advance(2)
         self.assertGreater(self.p.stamina, C.MAX_STAMINA - C.DASH_COST)
         self.assertEqual(self.p.dash_left, 0)

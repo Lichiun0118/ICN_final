@@ -5,8 +5,26 @@ from random import Random
 from server.item_manager import Items
 from server.zone_manager import Zone
 from shared import config as C
-from shared.geometry import clear, move
-from shared.models import UP, DOWN, LEFT, RIGHT
+from shared.geometry import clear
+from shared.movement import advance_body
+
+
+def queue_input(player, seq, keys, dash_seq):
+    """Queue one INPUT as one movement tick. Seqs lost on the way repeat the newest keys."""
+    if seq <= player.input_seq:
+        return
+    dash = dash_seq > player.dash_seq
+    if dash:
+        player.dash_seq = dash_seq
+    if player.input_seq >= 0:
+        for missing in range(max(player.input_seq + 1, seq - C.INPUT_GAP_FILL), seq):
+            # A dash first seen after a gap was most likely pressed in the earliest lost INPUT.
+            player.steps.append((missing, keys, dash))
+            dash = False
+    player.input_seq, player.keys = seq, keys
+    player.steps.append((seq, keys, dash))
+    while len(player.steps) > C.INPUT_QUEUE:
+        player.steps.popleft()
 
 
 def spawn_positions(amount):
@@ -33,8 +51,9 @@ class Match:
             player.x, player.y = x, y
             player.hp, player.stamina = C.MAX_HP, C.MAX_STAMINA
             player.alive, player.died_at = True, 0
-            player.input_seq, player.keys, player.input_at = -1, 0, 0
-            player.dash_requested = False
+            player.input_seq, player.keys, player.applied_seq = -1, 0, 0
+            player.steps.clear()
+            player.input_budget = 0
             player.dash_left = player.boost_left = 0
         for _ in range(min(3, C.ITEM_LIMIT)):
             self.items.spawn(self.zone)
@@ -51,20 +70,16 @@ class Match:
             self.events.append(("PLAYER_ELIMINATED", {"player": player.id, "cause": cause}))
 
     def advance_player(self, p, dt, now):
-        keys = p.keys if p.connected and now - p.input_at <= C.INPUT_TIMEOUT else 0
-        moving = (bool(keys & UP) != bool(keys & DOWN)
-                  or bool(keys & LEFT) != bool(keys & RIGHT))
-        if p.dash_requested and moving and p.dash_left <= 0 and p.stamina >= C.DASH_COST:
-            p.dash_left = C.DASH_DURATION
-            p.stamina -= C.DASH_COST
-        p.dash_requested = False
-        speed = self.rules.speed * (C.BOOST_MULTIPLIER if p.boost_left > 0 else 1)
-        sprint = min(dt, p.dash_left)
-        if sprint == 0:
-            p.stamina = min(C.MAX_STAMINA, p.stamina + C.DASH_REGEN * dt)
-        distance = speed * (dt + (C.DASH_MULTIPLIER - 1) * sprint)
-        p.x, p.y = move(p.x, p.y, keys, distance)
-        p.dash_left = max(0, p.dash_left - dt)
+        # Apply each queued INPUT as exactly one tick, as the client prediction did. An
+        # average of one per tick, with a small burst, absorbs jitter but blocks speed-ups.
+        if not p.connected:
+            p.steps.clear()
+        p.input_budget = min(C.INPUT_BURST, p.input_budget + 1)
+        while p.steps and p.input_budget >= 1:
+            seq, keys, dash = p.steps.popleft()
+            p.input_budget -= 1
+            advance_body(p, keys, dash, self.rules.speed, p.boost_left > 0, dt)
+            p.applied_seq = seq
         p.boost_left = max(0, round(p.boost_left - dt, 6))
         if not self.zone.contains(p.x, p.y):
             p.hp = max(0, p.hp - self.rules.damage * dt)

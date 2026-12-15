@@ -48,9 +48,21 @@ sequenceDiagram
 
 伺服器對每個在線端點個別執行 `sendto`。固定 20 Hz 推進物理，10 Hz 送出快照。每輪處理有限數量的入站封包，積欠時分批補跑 Tick。畫面迴圈獨立以 60 FPS 為目標。遊戲使用單一伺服器事件迴圈來序列化多玩家輸入，跨作業系統的實際速率可在 F3 查看。
 
-Client 每次送當下完整的按鍵 bitmask，Server 只採用該局較新的 `seq`。逾時未收到操作則停用之前的按鍵。Shift 按下時遞增 `dash` 序號，後續 INPUT 接著帶最新值，讓一次封包遺失後仍能收到衝刺要求。斜向除以向量長度，碰撞按 X、Y 分軸解析以便沿牆滑動。小步進可避免衝刺直接穿越障礙物。
+Client 每個 tick 送一次當下完整的按鍵 bitmask，與 Server 的 20 Hz 一致。Server 只接受該局較新的 `seq`，每筆 INPUT 排入佇列，代表一個 tick 的移動。每個 Server tick 平均處理一筆，網路抖動造成成批抵達時最多一次補上 4 筆（`INPUT_BURST`），佇列超過 8 筆捨棄最舊的（`INPUT_QUEUE`），因此 Client 無法藉多送封包加速。`seq` 中間有缺號時，表示有 INPUT 遺失，Server 以新收到的按鍵補上最多 2 步（`INPUT_GAP_FILL`）。沒有收到 INPUT 時角色不移動。Shift 按下時遞增 `dash` 序號，後續 INPUT 接著帶最新值，讓一次封包遺失後仍能收到衝刺要求。斜向除以向量長度，碰撞按 X、Y 分軸解析以便沿牆滑動。小步進可避免衝刺直接穿越障礙物。
 
 Server 切換階段時選出新圓心，位移小於原半徑和新半徑之差，所以新圈完整包含在原圈內。伺服器對圓心及半徑隨時間插值，使用未取整的座標判定扣血。快照以像素整數傳給所有人。Client 使用最近快照向後渲染約 160 ms，對玩家與圈做線性插值。快照不足時沿用最近資料。不同 Client 可能短暫顯示不同時間點，但採用同一權威資料。
+
+### 自己角色的預測移動
+
+其他玩家照上述方式插值，自己的角色則用 Client-side Prediction，按下按鍵的同一個 tick 就在畫面上移動，不必等 Server 往返。
+
+- 移動、碰撞、衝刺與體力回復集中在 `shared/movement.py`，Server 與 Client 執行同一段程式。速度由 `MATCH_START.speed` 提供。
+- Client 每個 tick 送出一筆 INPUT，同時用同一組按鍵推進預測位置，並把 `(seq, keys, dash)` 存進歷史（`client/prediction.py`）。
+- Server 也是一筆 INPUT 走一步，所以只要 INPUT 沒有遺失，Server 套用完第 N 筆後的位置，與 Client 預測的第 N 步完全相同，網路抖動不會造成誤差。
+- STATE 的 `ack` 告訴 Client Server 已套用到哪一筆 INPUT。Client 從快照中自己的權威位置與體力重新開始，重播 `seq` 較新的輸入，得到新的預測位置。快照不含衝刺剩餘時間，取自 Client 對同一 tick 的預測。
+- 新舊預測的差距不直接跳過去，而是記成畫面偏移，以 0.1 秒時間常數逐漸淡出（`PREDICTION_SMOOTHING`）。差距超過 80 px（`PREDICTION_SNAP`）時直接對齊。畫面在兩個預測 tick 之間做線性插值，使 60 FPS 下移動平順。
+- 加速道具與淘汰只由 Server 判定。Client 依快照的加速旗標調整預測速度，淘汰後停止預測並進入觀戰。F3 的 `Prediction` 一列顯示最近 50 次校正的平均距離。
+- Client 與 Server 的主迴圈以 `time.perf_counter()` 計時。Python 3.13 以前，Windows 上的 `time.monotonic()` 每 15.6 ms 才更新一次，在 60 FPS 下會讓部分畫格停住。
 
 ### 房間與工作階段
 

@@ -67,4 +67,4 @@ python -m tools.benchmark --players 8 --seconds 12 --delay 100 --loss 10 --reord
 - [測試、CSV 欄位與 8～10 分鐘展示流程](docs/TESTING.md)
 - [本次執行結果與驗證範圍](docs/VERIFICATION.md)
 
-主要可調設定在 [shared/config.py](shared/config.py)。本版使用兩個快照做畫面插值。Client-side Prediction 屬於後續進階功能。
+主要可調設定在 [shared/config.py](shared/config.py)。其他玩家使用兩個快照做畫面插值，自己的角色使用 Client-side Prediction 立即移動，再以 Server 快照校正，細節見架構文件。

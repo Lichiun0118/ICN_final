@@ -27,6 +27,7 @@ class ProtocolTests(unittest.TestCase):
         msg = packet("STATE", epoch=max_seq, frame=max_seq, tick=max_seq,
                      time=3600000, left=3600000, zone=[999, 699, 300], stage=5, next=150000,
                      p=[[2**31 - i, 1000, 700, 100, 100, 7] for i in range(1, 9)],
+                     ack=[[2**31 - i, max_seq] for i in range(1, 9)],
                      i=[[max_seq - i, 1, 1000, 700] for i in range(C.ITEM_LIMIT)],
                      rates=[1000, 1000])
         data = encode(msg)

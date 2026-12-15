@@ -3,7 +3,7 @@ import logging
 from random import Random
 
 from network.reliability import event_id
-from server.game_manager import Match
+from server.game_manager import Match, queue_input
 from server.lobby_manager import host_id, start_error
 from server.udp_server import UDPServer
 from shared import config as C
@@ -33,7 +33,7 @@ class GameServer(UDPServer):
         self.next_lobby = now
         if self.phase == PLAYING:
             player.reliable.queue("MATCH_START", now, epoch=self.epoch,
-                                  duration=self.rules.duration * 1000)
+                                  duration=self.rules.duration * 1000, speed=self.rules.speed)
         if self.phase == RESULTS:
             player.reliable.queue("MATCH_END", now, epoch=self.epoch, **self.match.result)
 
@@ -51,7 +51,7 @@ class GameServer(UDPServer):
 
     def disconnect(self, p, now, voluntary):
         p.keys = 0
-        p.dash_requested = False
+        p.steps.clear()
         p.ready = False
         p.disconnected, p.voluntary = now, voluntary
         self.next_lobby = now
@@ -98,10 +98,8 @@ class GameServer(UDPServer):
                 self.error(p.address, "Waiting for the host to reopen the lobby.", msg["eid"])
             else:
                 self.return_requested = True
-        elif kind == "INPUT" and self.phase == PLAYING and p.alive and msg["seq"] > p.input_seq:
-            p.input_seq, p.keys, p.input_at = msg["seq"], msg["keys"], now
-            if msg["dash"] > p.dash_seq:
-                p.dash_seq, p.dash_requested = msg["dash"], True
+        elif kind == "INPUT" and self.phase == PLAYING and p.alive:
+            queue_input(p, msg["seq"], msg["keys"], msg["dash"])
 
     def broadcast(self, message):
         for p in self.players.members.values():
@@ -140,7 +138,8 @@ class GameServer(UDPServer):
                               time=round(elapsed * 1000), left=round((self.rules.duration - elapsed) * 1000),
                               zone=match.zone.packed(), stage=match.zone.index,
                               next=max(0, round((match.zone.ends - elapsed) * 1000)),
-                              p=rows, i=[[i.id, i.kind, i.x, i.y] for i in match.items.active],
+                              p=rows, ack=[[p.id, p.applied_seq] for p in match.players],
+                              i=[[i.id, i.kind, i.x, i.y] for i in match.items.active],
                               rates=self.rates))
 
     def update(self, now):
@@ -157,7 +156,8 @@ class GameServer(UDPServer):
                 self.set_phase(PLAYING, now)
                 self.next_tick = now
                 self.rate_started = None
-                self.reliable_broadcast("MATCH_START", now, duration=self.rules.duration * 1000)
+                self.reliable_broadcast("MATCH_START", now, duration=self.rules.duration * 1000,
+                                        speed=self.rules.speed)
                 self.snapshot(now)
         # Catch up briefly after scheduling delays, then let the next update run.
         for _ in range(5):

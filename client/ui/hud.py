@@ -46,6 +46,8 @@ def draw(v, app, state, now):
             f"Tick / snapshot   {data['server_tick_hz']:.1f} / {data['snapshot_hz']:.1f} Hz",
             f"Max STATE   {data['max_state_bytes']} B",
             f"Retries   {c.reliable.retries}",
+            "Prediction   " + (f"{c.prediction_error:.1f} px" if c.prediction_error is not None
+                               else "off"),
         ]
         for index, line in enumerate(rows):
             v.label(line, x, 391 + index * 24, 15, MUTED, width=208)

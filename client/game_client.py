@@ -1,6 +1,7 @@
 from collections import deque
 
 from client.interpolation import Interpolation
+from client.prediction import Prediction
 from client.udp_client import UDPClient
 from network.latency import Latency
 from network.statistics import SnapshotStats
@@ -27,6 +28,7 @@ class GameClient(UDPClient):
         self.keys = 0
         self.duration = 0
         self.zone_target = None
+        self.prediction = None
         self.leaving = None
         self.leave_deadline = 0.0
 
@@ -42,6 +44,8 @@ class GameClient(UDPClient):
                 self.state = None
                 self.latest_tick = -1
                 self.zone_target = None
+                self.prediction = None
+                self.next_input = 0.0
                 self.interpolation = Interpolation()
                 self.stats.snapshots = SnapshotStats()
                 self.notes.clear()
@@ -66,11 +70,14 @@ class GameClient(UDPClient):
             self.countdown_deadline = now + msg["count"] / 1000
         elif kind == "MATCH_START" and self.adopt(msg["epoch"], PLAYING):
             self.duration = msg["duration"]
+            if self.prediction is None:
+                self.prediction = Prediction(msg["speed"], self.dash_seq)
         elif kind == "STATE" and self.adopt(msg["epoch"], PLAYING):
             if not self.stats.snapshots.observe(msg["frame"]) or msg["tick"] <= self.latest_tick:
                 return
             self.state, self.latest_tick = msg, msg["tick"]
             self.interpolation.push(msg, now)
+            self.reconcile(msg)
         elif kind == "ZONE_UPDATE" and self.adopt(msg["epoch"], PLAYING):
             if self.zone_target is None or msg["stage"] > self.zone_target["stage"]:
                 self.zone_target = msg
@@ -84,6 +91,26 @@ class GameClient(UDPClient):
         elif kind == "SHUTDOWN":
             # Send the best-effort ACK above before leaving the session.
             self.error, self.status = "The server shut down.", "shutdown"
+
+    def reconcile(self, state):
+        if self.prediction is None:
+            return
+        own = next((p for p in state["p"] if p[0] == self.id), None)
+        ack = next((seq for pid, seq in state["ack"] if pid == self.id), None)
+        if own is None or not own[5] & 1:
+            self.prediction = None  # Eliminated players stop predicting and spectate.
+        elif ack is not None:
+            self.prediction.reconcile(own[1], own[2], own[4], bool(own[5] & 4), ack)
+
+    def predicted_position(self, now):
+        if self.prediction is None or self.phase != PLAYING:
+            return None
+        alpha = max(0.0, min(1.0, 1 - (self.next_input - now) * C.TICK_RATE))
+        return self.prediction.position(now, alpha)
+
+    @property
+    def prediction_error(self):
+        return self.prediction.average_correction if self.prediction is not None else None
 
     def control(self, kind, now, **fields):
         if self.status != "connected":
@@ -116,10 +143,16 @@ class GameClient(UDPClient):
                 self.send(self.authenticated("PING", ping=self.latency.ping(now)), now)
                 self.next_ping = now + C.PING_INTERVAL
             if self.phase == PLAYING and now >= self.next_input:
-                self.input_seq += 1
-                self.send(self.authenticated("INPUT", epoch=self.epoch, seq=self.input_seq,
-                                             keys=self.keys, dash=self.dash_seq), now)
-                self.next_input = now + 1 / C.INPUT_RATE
+                if now - self.next_input > 0.25:
+                    self.next_input = now  # After a stall, resume instead of bursting inputs.
+                # One INPUT per local tick. The prediction moves by the same input at once.
+                while now >= self.next_input:
+                    self.input_seq += 1
+                    self.send(self.authenticated("INPUT", epoch=self.epoch, seq=self.input_seq,
+                                                 keys=self.keys, dash=self.dash_seq), now)
+                    if self.prediction is not None:
+                        self.prediction.step(self.input_seq, self.keys, self.dash_seq)
+                    self.next_input += 1 / C.TICK_RATE
         super().update(now)
         if self.leaving and (self.leaving not in self.reliable.pending or now >= self.leave_deadline):
             self.status = "left"

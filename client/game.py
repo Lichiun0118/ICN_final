@@ -61,6 +61,7 @@ class Game:
             "delay_ms_each_way": self.delay if self.test_mode else 0,
             "configured_loss_pct_each_way": self.loss if self.test_mode else 0,
             "reorder": self.test_mode and self.reorder, **c.stats.row(c.latency, c.rates),
+            "prediction_error_px": c.prediction_error,
         }
         if not self.writer:
             self.writer = csv_writer(self.csv_file, list(row))
@@ -261,7 +262,7 @@ class Game:
         try:
             self.open_csv()
             while self.running:
-                now = time.monotonic()
+                now = time.perf_counter()  # smooth frames; monotonic() is coarse on Windows
                 for event in pg.event.get():
                     self.event(event, now)
                 self.update(now)

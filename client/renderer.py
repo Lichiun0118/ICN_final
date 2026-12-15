@@ -62,10 +62,13 @@ class Renderer:
                                                        (x + 5, y + 3)], 2)
         colors = {p[0]: C.COLORS[p[2]] for p in c.lobby}
         current_players = {p[0]: p for p in latest["p"]}
+        predicted = c.predicted_position(now)
         for pid, x, y, hp, _, flags in state["p"]:
             _, _, _, hp, _, flags = current_players.get(pid, [pid, x, y, hp, 0, flags])
             if not flags & 1:
                 continue
+            if pid == c.id and predicted is not None:
+                x, y = predicted
             x, y = round(x), round(y)
             ink = colors.get(pid, TEXT) if flags & 2 else MUTED
             radius = C.PLAYER_RADIUS

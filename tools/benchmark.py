@@ -98,7 +98,8 @@ class Experiment:
                            "configured_loss_pct_each_way": args.loss,
                            "reorder": args.reorder, "simulator_drops": client.simulator.dropped,
                            "control_retries": client.reliable.retries,
-                           **client.stats.row(client.latency, client.rates)}
+                           **client.stats.row(client.latency, client.rates),
+                           "prediction_error_px": client.prediction_error}
                     if writer is None:
                         writer = csv_writer(save, list(row))
                     writer.writerow(row)
@@ -117,6 +118,10 @@ class Experiment:
             raise RuntimeError("At least one client did not measure RTT.")
         max_packet = max(c.stats.max_state_bytes for c in self.clients)
         print(f"{count} UDP clients; movement observed for {len(moved)}; max STATE {max_packet} B")
+        errors = [c.prediction_error for c in self.clients if c.prediction_error is not None]
+        if errors:
+            print(f"Prediction correction per snapshot: mean {sum(errors) / len(errors):.2f} px, "
+                  f"worst client {max(errors):.2f} px")
         print(f"CSV: {args.csv}")
 
 

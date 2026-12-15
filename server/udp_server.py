@@ -156,7 +156,8 @@ class UDPServer:
         try:
             while not self.closed:
                 select.select([self.socket], [], [], 0.005)
-                self.step(time.monotonic())
+                # perf_counter: monotonic() only ticks every 15.6 ms on Windows before 3.13.
+                self.step(time.perf_counter())
         finally:
             self.close()
 

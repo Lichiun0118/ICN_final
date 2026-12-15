@@ -45,7 +45,7 @@ class Players:
         player.last_seen = now
         player.disconnected = None
         player.keys = 0
-        player.dash_requested = False
+        player.steps.clear()
         self.addresses[address] = player
         return player
 

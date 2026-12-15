@@ -4,7 +4,7 @@ import re
 
 from shared import config as C
 
-VERSION = 1
+VERSION = 2
 CLIENT_EVENTS = {"HELLO", "READY", "START_REQUEST", "LEAVE", "RETURN_LOBBY"}
 SERVER_EVENTS = {"WELCOME", "MATCH_START", "ZONE_UPDATE", "PLAYER_ELIMINATED",
                  "MATCH_END", "SHUTDOWN"}
@@ -42,6 +42,10 @@ def row(*checks):
 def rows(check, limit):
     return lambda value: (type(value) is list and len(value) <= limit
                           and all(check(item) for item in value))
+
+
+def number(low, high):
+    return lambda value: type(value) in (int, float) and low <= value <= high
 
 
 def name(value):
@@ -97,10 +101,11 @@ SERVER = {
                     "max": integer(C.MIN_PLAYERS, C.MAX_PLAYERS),
                     "host": nullable(pid),
                     "players": rows(row(pid, name, color, boolean, boolean), C.MAX_PLAYERS)},
-    "MATCH_START": {"eid": ident, "epoch": seq, "duration": ms},
+    "MATCH_START": {"eid": ident, "epoch": seq, "duration": ms, "speed": number(1, 1400)},
     "STATE": {"epoch": seq, "tick": seq, "frame": seq, "time": ms, "left": ms,
               "zone": zone, "stage": stage, "next": ms,
-              "p": rows(player_row, C.MAX_PLAYERS), "i": rows(item_row, C.ITEM_LIMIT),
+              "p": rows(player_row, C.MAX_PLAYERS), "ack": rows(row(pid, seq), C.MAX_PLAYERS),
+              "i": rows(item_row, C.ITEM_LIMIT),
               "rates": row(integer(0, 1000), integer(0, 1000))},
     "ZONE_UPDATE": {"eid": ident, "epoch": seq, "stage": stage, "target": zone, "end": ms},
     "PLAYER_ELIMINATED": {"eid": ident, "epoch": seq, "player": pid, "cause": cause},
