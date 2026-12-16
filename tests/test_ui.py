@@ -15,7 +15,16 @@ class ScreenTest(unittest.TestCase):
         from client.game_client import GameClient
         from shared.protocol import PLAYING, RESULTS
 
-        with patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy"}):
+        import tempfile
+
+        from client import i18n
+        from client.settings import load
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        settings_file = os.path.join(folder.name, "settings.json")
+        self.addCleanup(setattr, i18n, "language", "en")
+        with patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy", "LASTZONE_SETTINGS": settings_file}):
             args = SimpleNamespace(name="Alice", host="127.0.0.1", port=5000, csv=None,
                                    test_mode=True, delay=100, loss=10, reorder=False)
             game = Game(args)
@@ -23,9 +32,20 @@ class ScreenTest(unittest.TestCase):
             self.addCleanup(game.drop_client)
             for size in ((790, 500), (1280, 800)):
                 game.window = pg.display.set_mode(size, pg.RESIZABLE)
-                for page in ("menu", "join", "settings", "lost"):
-                    game.page = page
-                    game.renderer.draw(game, 1)
+                for language in ("en", "zh"):
+                    i18n.language = language
+                    for page in ("menu", "join", "hostgame", "settings", "lost"):
+                        game.page = page
+                        game.renderer.draw(game, 1)
+            # Settings cycle, persist, and come back on the next start.
+            game.page = "settings"
+            for key in ("language", "set:prediction", "set:interp", "set:fps", "set:max_players"):
+                game.action(key if key.startswith("set:") else "set:" + key, 1)
+            saved = load()
+            self.assertEqual((saved["language"], saved["prediction"], saved["interp"], saved["fps"],
+                              saved["max_players"]), ("zh", False, 50, 120, 2))
+            self.assertEqual(game.room_rules().max_players, 2)
+            i18n.language = "en"
             game.client = GameClient("127.0.0.1", 5000, "Alice")
             game.client.id = game.client.host = 1
             game.client.lobby = [[1, "Alice", 0, True, True], [2, "Bob", 1, True, True]]

@@ -5,16 +5,16 @@ from shared import config as C
 
 def main():
     parser = argparse.ArgumentParser(description="Last Zone graphical UDP client")
-    parser.add_argument("--host", default=C.LOCAL_HOST, help="initial server address")
-    parser.add_argument("--port", type=int, default=C.PORT, help="initial UDP port")
-    parser.add_argument("--name", default="", help="initial player name")
+    parser.add_argument("--host", help="initial server address (default: last used)")
+    parser.add_argument("--port", type=int, help="initial UDP port (default: last used)")
+    parser.add_argument("--name", help="initial player name (default: last used)")
     parser.add_argument("--test-mode", action="store_true")
     parser.add_argument("--delay", type=int, choices=C.SIM_DELAYS, default=0)
     parser.add_argument("--loss", type=int, choices=C.SIM_LOSSES, default=0)
     parser.add_argument("--reorder", action="store_true")
     parser.add_argument("--csv", metavar="PATH", help="save periodic network samples")
     args = parser.parse_args()
-    if not 1 <= args.port <= 65535:
+    if args.port is not None and not 1 <= args.port <= 65535:
         parser.error("UDP port must be between 1 and 65535.")
     if (args.delay or args.loss or args.reorder) and not args.test_mode:
         parser.error("Simulation options require --test-mode.")

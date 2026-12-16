@@ -4,13 +4,14 @@ from shared import config as C
 
 
 class Interpolation:
-    def __init__(self, adaptive=None):
+    def __init__(self, adaptive=None, delay=None):
         self.states = deque(maxlen=32)
         self.offset = None
         self.target = None  # match time in ms the last sample showed
         self.samples = self.starved = 0
         self.adaptive = C.INTERP_ADAPTIVE if adaptive is None else adaptive
-        self.delay = C.INTERPOLATION_DELAY  # seconds the drawing runs behind the server
+        # Seconds the drawing runs behind the server: a fixed value, or the adaptive start.
+        self.delay = C.INTERPOLATION_DELAY if delay is None else delay
         self.needs = deque(maxlen=C.INTERP_WINDOW)
         self.last_sample = None
 

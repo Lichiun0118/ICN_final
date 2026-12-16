@@ -29,9 +29,11 @@ class View:
         self.hits = []
         self.mouse = (-1, -1)
         self.fonts = {}
-        self.family = next((path for name in ("microsoftjhenghei", "pingfangtc",
-                                             "notosanscjk", "arial")
-                            if (path := pg.font.match_font(name))), None)
+        name = next((name for name in ("microsoftjhenghei", "pingfangtc", "notosanscjk", "arial")
+                     if pg.font.match_font(name)), None)
+        self.family = name and pg.font.match_font(name)
+        # A real bold face for Chinese text, where the Bahnschrift display font has no glyphs.
+        self.bold_family = name and pg.font.match_font(name, bold=True)
         self.display_family = pg.font.match_font("bahnschrift") or self.family
 
     def begin(self, window):
@@ -63,10 +65,13 @@ class View:
 
     def label(self, value, x, y, size=22, color=TEXT, *, bold=False, align="topleft", width=None):
         family = self.display_family if bold and value.isascii() else self.family
-        key = family, size, bold
+        synthetic = bold
+        if bold and not value.isascii() and self.bold_family not in (None, self.family):
+            family, synthetic = self.bold_family, False
+        key = family, size, synthetic
         if key not in self.fonts:
             font = pg.font.Font(family, size)
-            font.set_bold(bold)
+            font.set_bold(synthetic)
             self.fonts[key] = font
         font = self.fonts[key]
         if width is not None and font.size(value)[0] > width:

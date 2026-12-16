@@ -10,7 +10,7 @@ from shared.protocol import LOBBY, PLAYING, RESULTS, SERVER_EVENTS
 
 
 class GameClient(UDPClient):
-    def __init__(self, host, port, name, simulator=None):
+    def __init__(self, host, port, name, simulator=None, *, predict=True, interp="auto"):
         super().__init__(host, port, name, simulator)
         self.phase, self.epoch, self.sync = LOBBY, -1, -1
         self.lobby = []
@@ -20,7 +20,8 @@ class GameClient(UDPClient):
         self.result = None
         self.state = None
         self.latest_tick = -1
-        self.interpolation = Interpolation()
+        self.predict, self.interp = predict, interp
+        self.interpolation = self.new_interpolation()
         self.latency = Latency()
         self.notes = deque(maxlen=32)
         self.next_ping = self.next_input = 0.0
@@ -31,6 +32,11 @@ class GameClient(UDPClient):
         self.prediction = None
         self.leaving = None
         self.leave_deadline = 0.0
+
+    def new_interpolation(self):
+        if self.interp == "auto":
+            return Interpolation(adaptive=True)
+        return Interpolation(adaptive=False, delay=self.interp / 1000)
 
     def adopt(self, epoch, phase):
         if epoch < self.epoch:
@@ -46,7 +52,7 @@ class GameClient(UDPClient):
                 self.zone_target = None
                 self.prediction = None
                 self.next_input = 0.0
-                self.interpolation = Interpolation()
+                self.interpolation = self.new_interpolation()
                 self.stats.snapshots = SnapshotStats()
                 self.notes.clear()
         return True
@@ -70,7 +76,7 @@ class GameClient(UDPClient):
             self.countdown_deadline = now + msg["count"] / 1000
         elif kind == "MATCH_START" and self.adopt(msg["epoch"], PLAYING):
             self.duration = msg["duration"]
-            if self.prediction is None:
+            if self.prediction is None and self.predict:
                 self.prediction = Prediction(msg["speed"], self.dash_seq)
         elif kind == "STATE" and self.adopt(msg["epoch"], PLAYING):
             if not self.stats.snapshots.observe(msg["frame"]) or msg["tick"] <= self.latest_tick:

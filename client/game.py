@@ -3,8 +3,10 @@ import time
 
 import pygame as pg
 
+from client import i18n, settings as prefs
 from client.game_client import GameClient
 from client.host import HostedServer
+from client.i18n import tr
 from client.input_handler import movement
 from client.reconnect import ResumeStore, session_path
 from client.renderer import Renderer
@@ -14,18 +16,40 @@ from shared import config as C
 from shared.protocol import LOBBY, COUNTDOWN, PLAYING, RESULTS, RECONNECT_EXPIRED, name as valid_name
 
 
+def _setting(key):
+    return property(lambda self: self.settings[key],
+                    lambda self, value: self.settings.__setitem__(key, value))
+
+
 class Game:
+    overlay, test_mode, delay, loss, reorder = map(
+        _setting, ("overlay", "test_mode", "delay", "loss", "reorder"))
+
     def __init__(self, args):
+        # Saved settings first; options given on the command line win over them.
+        self.settings = prefs.load()
+        if getattr(args, "name", None):
+            self.settings["name"] = args.name
+        if getattr(args, "host", None):
+            self.settings["host"] = args.host
+        if getattr(args, "port", None):
+            self.settings["port"] = args.port
+        if getattr(args, "test_mode", False):
+            self.settings.update(test_mode=True, overlay=True, delay=args.delay, loss=args.loss,
+                                 reorder=args.reorder)
+        i18n.language = self.settings["language"]
         pg.display.init()
         pg.font.init()
         pg.display.set_caption(C.TITLE)
         desktop_width, desktop_height = pg.display.get_desktop_sizes()[0]
-        initial_size = (max(C.MIN_WINDOW[0], min(C.VIEW_WIDTH, desktop_width - 80)),
-                        max(C.MIN_WINDOW[1], min(C.VIEW_HEIGHT, desktop_height - 110)))
-        self.window = pg.display.set_mode(initial_size, pg.RESIZABLE)
+        self.windowed_size = (max(C.MIN_WINDOW[0], min(C.VIEW_WIDTH, desktop_width - 80)),
+                              max(C.MIN_WINDOW[1], min(C.VIEW_HEIGHT, desktop_height - 110)))
+        self.window = None
+        self.apply_display()
         self.renderer = Renderer()
         self.next_frame = 0.0
-        self.fields = {"name": args.name or "", "host": args.host, "port": str(args.port)}
+        self.fields = {"name": self.settings["name"], "host": self.settings["host"],
+                       "port": str(self.settings["port"])}
         self.page = "menu"
         self.focus = None
         self.message = ""
@@ -41,9 +65,32 @@ class Game:
         self.csv_file = self.writer = None
         self.csv_path = args.csv
         self.csv_start = self.csv_next = 0.0
-        self.test_mode, self.delay, self.loss, self.reorder = (
-            args.test_mode, args.delay, args.loss, args.reorder)
-        self.overlay = args.test_mode
+
+    def apply_display(self):
+        if self.settings["fullscreen"]:
+            self.window = pg.display.set_mode((0, 0), pg.FULLSCREEN)
+        else:
+            self.window = pg.display.set_mode(self.windowed_size, pg.RESIZABLE)
+
+    def save_settings(self):
+        self.settings["name"] = self.fields["name"].strip()[:C.MAX_NAME]
+        self.settings["host"] = self.fields["host"].strip()[:253] or C.LOCAL_HOST
+        if self.fields["port"].isdigit() and 1 <= int(self.fields["port"]) <= 65535:
+            self.settings["port"] = int(self.fields["port"])
+        prefs.save(self.settings)
+
+    def change_setting(self, key):
+        value = self.settings[key]
+        self.settings[key] = prefs.cycle(key, value) if key in prefs.CHOICES else not value
+        if key == "language":
+            i18n.language = self.settings[key]
+        elif key == "fullscreen":
+            self.apply_display()
+        self.save_settings()
+
+    def room_rules(self):
+        s = self.settings
+        return C.Rules(s["duration"], float(s["speed"]), float(s["damage"]), s["max_players"])
 
     def open_csv(self):
         if self.csv_path:
@@ -105,7 +152,7 @@ class Game:
     def begin_hosting(self, now):
         port = self.fields["port"]
         if not valid_name(self.fields["name"].strip()):
-            self.message = f"Enter a printable player name up to {C.MAX_NAME} characters."
+            self.message = tr("Enter a printable player name up to {max} characters.", max=C.MAX_NAME)
             return
         if not port.isdigit() or not 1 <= int(port) <= 65535:
             self.message = "Enter a valid UDP port between 1 and 65535."
@@ -113,9 +160,9 @@ class Game:
         self.drop_client()
         self.stop_hosting()
         try:
-            self.hosted = HostedServer(int(port))
+            self.hosted = HostedServer(int(port), self.room_rules())
         except OSError:
-            self.message = f"UDP port {port} is already in use. Try another port."
+            self.message = tr("UDP port {port} is already in use. Try another port.", port=port)
             return
         self.begin_connection(now, C.LOCAL_HOST)
         if not self.client:
@@ -125,7 +172,7 @@ class Game:
         pname = self.fields["name"].strip()
         host = host or self.fields["host"].strip()
         if not valid_name(pname):
-            self.message = f"Enter a printable player name up to {C.MAX_NAME} characters."
+            self.message = tr("Enter a printable player name up to {max} characters.", max=C.MAX_NAME)
             return
         if not host or not self.fields["port"].isdigit() or not 1 <= int(self.fields["port"]) <= 65535:
             self.message = "Enter a server IPv4 address or hostname and a valid UDP port."
@@ -133,11 +180,14 @@ class Game:
         self.drop_client()
         sim = Simulator(self.test_mode, self.delay, self.loss, self.reorder)
         try:
-            self.client = GameClient(host, int(self.fields["port"]), pname, sim)
+            self.client = GameClient(host, int(self.fields["port"]), pname, sim,
+                                     predict=self.settings["prediction"],
+                                     interp=self.settings["interp"])
         except OSError:
             self.message = "Could not open a UDP connection. Check the server address."
             return
         self.message = ""
+        self.save_settings()
         self.resume_store = ResumeStore(session_path(host, int(self.fields["port"]), pname))
         self.client.token = self.resume_store.load()
         if self.hosted and self.client.token:
@@ -183,12 +233,8 @@ class Game:
         elif action == "resume":
             self.client.connect(now, resume=True)
             self.message = "Reconnecting…"
-        elif action in ("overlay", "test", "reorder"):
-            flag = "test_mode" if action == "test" else action
-            setattr(self, flag, not getattr(self, flag))
-        elif action in ("delay", "loss"):
-            options = C.SIM_DELAYS if action == "delay" else C.SIM_LOSSES
-            setattr(self, action, options[(options.index(getattr(self, action)) + 1) % len(options)])
+        elif action.startswith("set:"):
+            self.change_setting(action[4:])
         elif self.client:
             c = self.client
             if action == "disconnect":
@@ -218,9 +264,10 @@ class Game:
     def event(self, event, now):
         if event.type == pg.QUIT:
             self.request_quit(now)
-        elif event.type == pg.VIDEORESIZE:
+        elif event.type == pg.VIDEORESIZE and not self.settings["fullscreen"]:
             width = max(C.MIN_WINDOW[0], event.w)
             height = max(C.MIN_WINDOW[1], event.h)
+            self.windowed_size = width, height
             if (width, height) != (event.w, event.h):
                 self.window = pg.display.set_mode((width, height), pg.RESIZABLE)
         elif event.type == pg.MOUSEBUTTONDOWN and event.button == 1:
@@ -233,6 +280,8 @@ class Game:
     def keydown(self, key, now):
         if key == pg.K_F3:
             self.overlay = not self.overlay
+        elif key == pg.K_F11:
+            self.change_setting("fullscreen")
         elif self.page in ("join", "hostgame"):
             if key == pg.K_BACKSPACE and self.focus:
                 self.fields[self.focus] = self.fields[self.focus][:-1]
@@ -307,7 +356,8 @@ class Game:
         since Python 3.11.
         """
         now = time.perf_counter()
-        self.next_frame = max(self.next_frame + 1 / C.FPS, now - 1 / C.FPS)
+        frame = 1 / self.settings["fps"]
+        self.next_frame = max(self.next_frame + frame, now - frame)
         if self.next_frame > now:
             time.sleep(self.next_frame - now)
 
@@ -323,6 +373,7 @@ class Game:
                     self.renderer.draw(self, now)
                 self.pace()
         finally:
+            self.save_settings()
             self.drop_client()
             self.stop_hosting()
             if self.csv_file:

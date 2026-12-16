@@ -1,3 +1,4 @@
+from client.i18n import tr
 import pygame as pg
 
 from client.ui import hud, lobby, main_menu, result_screen
@@ -35,8 +36,8 @@ class Renderer:
         state = c.interpolation.sample(now)
         v = self.view
         if state is None:
-            v.label("Synchronizing with the server…", 660, 389, 29, MUTED, align="center")
-            v.button("disconnect", "Disconnect", (555, 459, 210, 51))
+            v.label(tr("Synchronizing with the server…"), 660, 389, 29, MUTED, align="center")
+            v.button("disconnect", tr("Disconnect"), (555, 459, 210, 51))
             return
         self.arena.blit(self.ground, (0, 0))
         cx, cy, radius = (round(value) for value in state["zone"])
@@ -97,11 +98,11 @@ class Renderer:
 
     def connection_lost(self, app):
         v = self.view
-        v.label("Connection Interrupted", 74, 129, 57, bold=True)
-        v.label(app.message, 78, 239, 22, RED, width=1160)
+        v.label(tr("Connection Interrupted"), 74, 129, 57, bold=True)
+        v.label(tr(app.message), 78, 239, 22, RED, width=1160)
         if app.client and app.client.token and app.client.status not in ("shutdown", "connecting"):
-            v.button("resume", "Reconnect", (77, 325, 245, 54), primary=True)
-        v.button("menu", "Main Menu", (77, 398, 245, 54))
+            v.button("resume", tr("Reconnect"), (77, 325, 245, 54), primary=True)
+        v.button("menu", tr("Main Menu"), (77, 398, 245, 54))
 
     def draw(self, app, now):
         v = self.view
@@ -119,6 +120,6 @@ class Renderer:
             main_menu.draw(v, app)
         if app.client and app.client.leaving:
             v.rect((529, 349, 262, 82), border=LINE)
-            v.label("Disconnecting…", 660, 389, 24, MINT, align="center")
+            v.label(tr("Disconnecting…"), 660, 389, 24, MINT, align="center")
             v.hits.clear()
         v.present(app.window)

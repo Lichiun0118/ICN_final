@@ -1,3 +1,4 @@
+from client.i18n import tr
 import math
 
 from client.ui.theme import LINE, MUTED, MINT, RED, TEXT
@@ -7,42 +8,43 @@ from shared.protocol import COUNTDOWN
 
 def draw(v, app, now):
     client = app.client
-    v.label("Lobby", 72, 63, 61, bold=True)
-    v.label(f"{sum(row[4] for row in client.lobby)} / {client.capacity} connected",
+    v.label(tr("Lobby"), 72, 63, 61, bold=True)
+    v.label(tr("{count} / {capacity} connected", count=sum(row[4] for row in client.lobby),
+               capacity=client.capacity),
             76, 144, 24, MINT)
     if app.hosted:
-        v.label(f"Room address  {app.hosted.address}:{app.hosted.port}", 1243, 158,
+        v.label(tr("Room address  {address}", address=f"{app.hosted.address}:{app.hosted.port}"), 1243, 158,
                 20, MINT, bold=True, align="topright")
     else:
         v.label(f"{app.fields['host']}:{app.fields['port']}", 1243, 158,
                 20, MUTED, align="topright")
     v.rect((72, 204, 1176, 465), border=LINE)
-    v.label("PLAYER", 112, 231, 16, MUTED, bold=True)
-    v.label("STATUS", 979, 231, 16, MUTED, bold=True)
+    v.label(tr("PLAYER"), 112, 231, 16, MUTED, bold=True)
+    v.label(tr("STATUS"), 979, 231, 16, MUTED, bold=True)
     for index, (pid, name, color, ready, connected) in enumerate(client.lobby):
         y = 270 + index * 45
         v.rect((98, y, 1124, 39), (30, 44, 46), radius=6)
         v.rect((115, y + 10, 19, 19), C.COLORS[color], radius=9)
         v.label(name, 153, y + 19, 22, align="midleft", width=490)
         if pid == client.id:
-            v.label("YOU", 703, y + 19, 16, MUTED, align="midleft")
+            v.label(tr("YOU"), 703, y + 19, 16, MUTED, align="midleft")
         if pid == client.host:
-            v.label("HOST", 774, y + 19, 16, MINT, bold=True, align="midleft")
-        status = "Reconnecting…" if not connected else "Ready" if ready else "Not ready"
+            v.label(tr("HOST"), 774, y + 19, 16, MINT, bold=True, align="midleft")
+        status = tr("Reconnecting…" if not connected else "Ready|status" if ready else "Not ready")
         v.label(status, 979, y + 19, 19, MINT if ready and connected else MUTED, align="midleft")
     mine = next((row for row in client.lobby if row[0] == client.id), None)
     ready = app.requested_ready if app.requested_ready is not None else bool(mine and mine[3])
     waiting = client.phase != COUNTDOWN
     eligible = len(client.lobby) >= C.MIN_PLAYERS and all(row[3] and row[4] for row in client.lobby)
-    v.button("ready", "Unready" if ready else "Ready", (72, 707, 215, 52),
+    v.button("ready", tr("Unready" if ready else "Ready"), (72, 707, 215, 52),
              primary=True, enabled=waiting and mine is not None)
-    v.button("start", "Start Game", (303, 707, 215, 52), enabled=waiting and eligible
+    v.button("start", tr("Start Game"), (303, 707, 215, 52), enabled=waiting and eligible
              and client.host == client.id)
-    v.button("disconnect", "Disconnect", (1033, 707, 215, 52))
+    v.button("disconnect", tr("Disconnect"), (1033, 707, 215, 52))
     if client.phase == COUNTDOWN:
         count = max(1, math.ceil(client.countdown_deadline - now))
-        v.label(f"Starting in {count}", 660, 732, 27, MINT, bold=True, align="center")
+        v.label(tr("Starting in {count}", count=count), 660, 732, 27, MINT, bold=True, align="center")
     elif client.error:
-        v.label(client.error, 780, 732, 18, RED, align="center", width=465)
+        v.label(tr(client.error), 780, 732, 18, RED, align="center", width=465)
     else:
-        v.label("Everyone must be ready to start.", 775, 733, 18, MUTED, align="center")
+        v.label(tr("Everyone must be ready to start."), 775, 733, 18, MUTED, align="center")
