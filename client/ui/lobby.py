@@ -10,8 +10,12 @@ def draw(v, app, now):
     v.label("Lobby", 72, 63, 61, bold=True)
     v.label(f"{sum(row[4] for row in client.lobby)} / {client.capacity} connected",
             76, 144, 24, MINT)
-    v.label(f"{app.fields['host']}:{app.fields['port']}", 1243, 158,
-            20, MUTED, align="topright")
+    if app.hosted:
+        v.label(f"Room address  {app.hosted.address}:{app.hosted.port}", 1243, 158,
+                20, MINT, bold=True, align="topright")
+    else:
+        v.label(f"{app.fields['host']}:{app.fields['port']}", 1243, 158,
+                20, MUTED, align="topright")
     v.rect((72, 204, 1176, 465), border=LINE)
     v.label("PLAYER", 112, 231, 16, MUTED, bold=True)
     v.label("STATUS", 979, 231, 16, MUTED, bold=True)

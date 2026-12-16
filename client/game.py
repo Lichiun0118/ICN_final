@@ -4,6 +4,7 @@ import time
 import pygame as pg
 
 from client.game_client import GameClient
+from client.host import HostedServer
 from client.input_handler import movement
 from client.reconnect import ResumeStore, session_path
 from client.renderer import Renderer
@@ -29,6 +30,7 @@ class Game:
         self.focus = None
         self.message = ""
         self.client = None
+        self.hosted = None
         self.resume_store = None
         self.next_save = 0.0
         self.running = True
@@ -95,9 +97,33 @@ class Game:
         self.next_save = 0.0
         self.requested_ready = self.requested_eid = self.spectating = None
 
-    def begin_connection(self, now):
+    def stop_hosting(self):
+        if self.hosted:
+            self.hosted.stop()
+            self.hosted = None
+
+    def begin_hosting(self, now):
+        port = self.fields["port"]
+        if not valid_name(self.fields["name"].strip()):
+            self.message = f"Enter a printable player name up to {C.MAX_NAME} characters."
+            return
+        if not port.isdigit() or not 1 <= int(port) <= 65535:
+            self.message = "Enter a valid UDP port between 1 and 65535."
+            return
+        self.drop_client()
+        self.stop_hosting()
+        try:
+            self.hosted = HostedServer(int(port))
+        except OSError:
+            self.message = f"UDP port {port} is already in use. Try another port."
+            return
+        self.begin_connection(now, C.LOCAL_HOST)
+        if not self.client:
+            self.stop_hosting()
+
+    def begin_connection(self, now, host=None):
         pname = self.fields["name"].strip()
-        host = self.fields["host"].strip()
+        host = host or self.fields["host"].strip()
         if not valid_name(pname):
             self.message = f"Enter a printable player name up to {C.MAX_NAME} characters."
             return
@@ -114,6 +140,10 @@ class Game:
         self.message = ""
         self.resume_store = ResumeStore(session_path(host, int(self.fields["port"]), pname))
         self.client.token = self.resume_store.load()
+        if self.hosted and self.client.token:
+            # A room we just opened cannot know a session from an earlier room.
+            self.resume_store.remove(self.client.token)
+            self.client.token = None
         self.client.connect(now, resume=self.client.token is not None)
         self.change_focus()
 
@@ -137,16 +167,19 @@ class Game:
             self.change_focus(action)
             return
         self.change_focus()
-        if action in ("join", "settings", "menu"):
+        if action in ("join", "hostgame", "settings", "menu"):
             if self.page == "lost" or action == "menu":
                 self.drop_client()
+                self.stop_hosting()
             self.page, self.message = action, ""
-            if action == "join":
+            if action in ("join", "hostgame"):
                 self.change_focus("name")
         elif action == "quit":
             self.request_quit(now)
         elif action == "connect":
             self.begin_connection(now)
+        elif action == "create":
+            self.begin_hosting(now)
         elif action == "resume":
             self.client.connect(now, resume=True)
             self.message = "Reconnecting…"
@@ -200,14 +233,18 @@ class Game:
     def keydown(self, key, now):
         if key == pg.K_F3:
             self.overlay = not self.overlay
-        elif self.page == "join":
+        elif self.page in ("join", "hostgame"):
             if key == pg.K_BACKSPACE and self.focus:
                 self.fields[self.focus] = self.fields[self.focus][:-1]
             elif key == pg.K_TAB:
-                order = list(self.fields)
-                self.change_focus(order[(order.index(self.focus) + 1) % len(order)] if self.focus else "name")
+                order = ["name", "port"] if self.page == "hostgame" else list(self.fields)
+                self.change_focus(order[(order.index(self.focus) + 1) % len(order)]
+                                  if self.focus in order else "name")
             elif key == pg.K_RETURN and not self.client:
-                self.begin_connection(now)
+                if self.page == "hostgame":
+                    self.begin_hosting(now)
+                else:
+                    self.begin_connection(now)
             elif key == pg.K_ESCAPE:
                 self.action("menu", now)
         elif self.page in ("settings", "lost") and key == pg.K_ESCAPE:
@@ -239,7 +276,8 @@ class Game:
             self.log_stats(now)
         elif c.status == "left":
             self.drop_client()
-            self.page, self.message = "join", ""
+            self.page, self.message = "hostgame" if self.hosted else "join", ""
+            self.stop_hosting()
             if self.quitting:
                 self.running = False
         elif c.status in ("lost", "shutdown"):
@@ -250,12 +288,13 @@ class Game:
                 self.running = False
         elif c.status == "failed":
             self.message = c.error
-            if c.error == RECONNECT_EXPIRED and c.token and self.page == "join":
+            if c.error == RECONNECT_EXPIRED and c.token and self.page in ("join", "hostgame"):
                 self.resume_store.remove(c.token)
                 c.token = None
                 c.connect(now)
             elif self.page != "lost":
                 self.drop_client()
+                self.stop_hosting()
         elif c.status == "connecting" and c.error:
             self.message = c.error
 
@@ -272,6 +311,7 @@ class Game:
                 self.clock.tick(C.FPS)
         finally:
             self.drop_client()
+            self.stop_hosting()
             if self.csv_file:
                 self.csv_file.close()
             pg.quit()

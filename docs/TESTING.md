@@ -13,6 +13,7 @@ python -m unittest discover -s tests -v
 | `test_network.py` | 用記憶體傳遞真正的 JSON datagram，以固定種子驗證 Join/ACK、10% 丟包、100 ms 單向延遲、亂序、多人狀態、重開、重連與清除逾時名額。 |
 | `test_connection.py` | 使用作業系統 UDP Socket，跑 2、4、8 個 Client 的完整對局。先測試本機能否接收 UDP；受限制時會顯示 Skip。 |
 | `test_prediction.py` | 逐 tick 比對預測與 Server 的移動、碰撞與衝刺，驗證重播未確認輸入、平滑校正與大幅校正時直接對齊。`test_network.py` 另在 100 ms 延遲、10% 丟包與亂序下確認預測停止後與權威位置一致。 |
+| `test_host.py` | 在背景執行緒開房，兩個 UDP Client 加入大廳；停止後確認 Client 收到關機通知且埠號釋出，並確認埠號被占用時開房失敗。 |
 | `test_ui.py` | 安裝 Pygame 後用 SDL dummy 畫各個畫面。額外使用可見視窗人工驗收操作手感、排版與選單。 |
 
 ### 可重跑的實際網路實驗
@@ -61,7 +62,7 @@ python -m tools.benchmark --players 8 --seconds 12 --delay 100 --loss 10 --reord
 
 ## 實機驗收
 
-1. 同機開 Server 與至少兩個圖形 Client，確認地址欄、房主限制與倒數。
+1. 同機開 Server 與至少兩個圖形 Client，確認地址欄、房主限制與倒數。另用 **Host Game** 開房，確認大廳顯示房間位址、其他視窗可加入，以及開房者離開後其他人收到關機通知。
 2. 操作 WASD，在另一個視窗查看位置。按 Shift 確認體力消耗與回復。移到圈外扣血，再進圈確認傷害停止。
 3. 讓至少一人淘汰。檢查觀戰、全部客戶端的排名及回大廳重開。三人以上較容易展示觀戰。
 4. 以同區網的兩台機器重做。防火牆若阻擋，確認 Server 的入站 UDP 埠和兩台機器的 IPv4。

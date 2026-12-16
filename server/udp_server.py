@@ -15,7 +15,11 @@ class UDPServer:
     def __init__(self, host=C.HOST, port=C.PORT, rules=None):
         self.rules = rules or C.Rules()
         self.socket = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.socket.bind((host, port))
+        try:
+            self.socket.bind((host, port))
+        except OSError:
+            self.socket.close()  # e.g. the port is taken; do not leak the socket
+            raise
         self.socket.setblocking(False)
         self.address = self.socket.getsockname()
         self.players = Players()

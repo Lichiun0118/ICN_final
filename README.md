@@ -18,7 +18,20 @@ python -m venv .venv
 
 ## 啟動一場遊戲
 
-打開一個終端機啟動 Server，再打開兩個終端機各啟動一個 Client。以下指令假設 `python` 已指向安裝依賴的環境。
+### 在遊戲裡開房間（不必另開 Server）
+
+```text
+python -m client.main --name Alice
+```
+
+1. 開房的人在主選單選 **Host Game**，填名稱和 UDP 埠（預設 `5000`），按 **Create Room**。Server 在遊戲內的背景執行緒啟動，自己自動加入並成為 Host。
+2. 大廳右上角顯示 **Room address**，例如 `192.168.1.23:5000`。其他人選 **Join Game** 填這個位址；同一台電腦上的其他視窗填 `127.0.0.1`。
+3. Windows 防火牆第一次詢問時，允許 Python 使用私人網路。
+4. 開房者按 **Disconnect** 或關閉遊戲時房間會解散，其他玩家收到 Server 關閉的通知。
+
+### 另開獨立 Server
+
+也可以讓 Server 單獨執行（例如課堂 Demo、壓測或不想讓某位玩家當主機時）。打開一個終端機啟動 Server，再打開兩個終端機各啟動一個 Client。以下指令假設 `python` 已指向安裝依賴的環境。
 
 ```text
 python -m server.main

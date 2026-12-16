@@ -29,9 +29,10 @@ def draw(v, app):
         v.label("LAST", 72, 119, 123, TEXT, bold=True)
         v.label("ZONE", 68, 221, 123, MINT, bold=True)
         v.label("Online survival arena", 79, 377, 25, MUTED)
-        v.button("join", "Join Game", (77, 455, 414, 55), primary=True)
-        v.button("settings", "Settings", (77, 526, 414, 55))
-        v.button("quit", "Quit Game", (77, 597, 414, 55))
+        v.button("join", "Join Game", (77, 440, 414, 55), primary=True)
+        v.button("hostgame", "Host Game", (77, 509, 414, 55))
+        v.button("settings", "Settings", (77, 578, 414, 55))
+        v.button("quit", "Quit Game", (77, 647, 414, 55))
         return
 
     v.button("menu", "‹  Main Menu", (75, 86, 161, 40))
@@ -47,6 +48,20 @@ def draw(v, app):
         v.button("reorder", f"Reordering  {'ON' if app.reorder else 'OFF'}", (77, 584, 500, 45),
                  enabled=app.test_mode)
         v.label("Click a setting to cycle its presets.", 77, 659, 17, MUTED)
+    elif app.page == "hostgame":
+        v.label("Host Game", 74, 150, 54, bold=True)
+        starting = app.client is not None and app.client.status == "connecting"
+        v.field("name", "PLAYER NAME", app.fields["name"], (77, 280, 500, 49), app.focus == "name")
+        v.field("port", "UDP PORT", app.fields["port"], (77, 377, 133, 49), app.focus == "port")
+        v.button("create", "Starting…" if starting else "Create Room",
+                 (77, 470, 500, 54), primary=True, enabled=not starting)
+        if app.message:
+            v.label(app.message, 78, 548, 17, RED, width=500)
+        v.label("The room runs inside this game, so no separate server is needed.", 78, 608, 17, MUTED)
+        v.label("Friends on the same network join with this computer's address,", 78, 630, 17, MUTED)
+        v.label("shown in the lobby. Allow Python through Windows Firewall if asked.",
+                78, 652, 17, MUTED)
+        v.label("Leaving the lobby closes the room for everyone.", 78, 674, 17, MUTED)
     else:
         v.label("Join Game", 74, 150, 54, bold=True)
         joining = app.client is not None and app.client.status == "connecting"
