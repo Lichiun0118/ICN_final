@@ -113,6 +113,12 @@
 
 剩下的校正來自連續遺失超過 3 筆或 Server 端的時間差，此時才會退回猜測。每筆 INPUT 約多 25 bytes。
 
+## 金鑰交換與封包簽章
+
+- 抓包檢查：兩個 Client 加入、大廳往返約 3 秒，共擷取 176 個 datagram，其中含玩家 Token 明文的有 **0** 個（改版前 WELCOME 與之後每個 Client 封包都帶 Token）。
+- 偽造：`mac` 錯誤、或簽完章後把 `keys` 改掉的 INPUT 都被 Server 忽略（`tests/test_network.py`）。退化 DH 公開值（0、1、p−1、大寫、前導 0）在解碼時就被拒絕（`tests/test_protocol.py`）。
+- 成本：一次握手（產生金鑰對＋算 session key）約 3.7 ms，每個 HELLO 只做一次；每個封包的 HMAC 約 4 µs。HELLO 約 600～670 bytes，仍在 1200 bytes 上限內。8 人壓測結果與改版前相同（其他玩家落後 37 ms、偏差 5.4 px）。
+
 ## 圖形實機驗收
 
 在同一台電腦開啟 Server 與兩個圖形 Client（Alice、Bob），連線 `127.0.0.1:5000`。依序確認以下流程，與 Server 紀錄相符：

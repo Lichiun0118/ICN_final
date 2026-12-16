@@ -60,7 +60,7 @@ class GameServer(UDPServer):
             if self.phase == PLAYING:
                 self.match.eliminate(p, "left")
             self.players.remove(p)
-            self.leave_acks[p.address] = (p.id, p.token, now + C.RELIABLE_TIMEOUT * 2)
+            self.leave_acks[p.address] = (p.id, p.key, now + C.RELIABLE_TIMEOUT * 2)
         if self.phase == COUNTDOWN:
             self.set_phase(LOBBY, now)
             self.ready_reset()

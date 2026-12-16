@@ -6,23 +6,23 @@
 
 | 類型 | 驗證規則 |
 | --- | --- |
-| Header | `v` 為整數 3。v2 新增 `MATCH_START.speed` 與 `STATE.ack`，供 Client 預測移動；v3 新增 `INPUT.hist` 輸入冗餘。各版本互不相容。`t` 為區分大小寫的訊息名稱。 |
+| Header | `v` 為整數 3。v2 新增 `MATCH_START.speed` 與 `STATE.ack`，供 Client 預測移動；v3 新增 `INPUT.hist` 輸入冗餘，並以 DH 金鑰交換與 HMAC 取代明文 Token。各版本互不相容。`t` 為區分大小寫的訊息名稱。 |
 | Sequence | 非負整數，最大 `2^53−1`。用於 `epoch`、`seq`、`rev`、`sync`、`ping`、`tick`、`frame`、`dash` 及道具 ID。JSON `true` 和 `false` 只可用在 Boolean 欄位。 |
-| Identifier | `eid`、`ack`、`token` 和非空的 `reply`、`resume` 為 24 個小寫十六進位字元。 |
+| Identifier | `eid`、`ack`、`seal` 和非空的 `reply`、`resume` 為 24 個小寫十六進位字元。`mac` 與非空的 `proof` 為 32 個小寫十六進位字元。`dh` 為 Diffie-Hellman 公開值的小寫十六進位（不含前導 0，最多 512 字元，實際約 512 字元；以下範例為方便閱讀而縮短）。 |
 | Player ID | `1..2^31−1`。暫無在線房主時 `host` 為 `null`。 |
 | Name | 1～16 個可列印 Unicode 字元，UTF-8 不超過 48 bytes，無前後空白。房內名稱不分大小寫唯一。 |
 | Time | 整數毫秒，範圍 0～3,600,000。 |
 | Position | 整數像素。預設 `x=0..1000`、`y=0..700`。 |
 | Zone | `[x,y,r]`，半徑為正整數，預設上限 350。Stage 從 0 起算，預設 0～5。 |
-| Auth | `id` 和 `token` 都必須吻合傳送端點的工作階段。 |
+| Auth | `id` 與 `mac`。`id` 必須吻合傳送端點的玩家；`mac` 是以 session key 對封包其餘欄位（依鍵排序的緊湊 JSON）計算的 HMAC-SHA256 前 128 bit。Token 本身不會出現在 WELCOME 以外，且在 WELCOME 中是加密的。 |
 | Stats rate | 整數十分之一 Hz，範圍 0～1000。例如 200 代表 20 Hz。 |
 
 ## 訊息表
 
 | 訊息 | 方向 | 驗證與用途 |
 | --- | --- | --- |
-| `HELLO` | C → S | `eid, name, resume`。新連線的 `resume` 是 `null`，重連填原 Token。 |
-| `WELCOME` | S → C | `eid, reply, id, token, input_seq, dash, ready_rev`。`reply` 對應 HELLO 的 `eid`。序號用於續接輸入與 Ready。 |
+| `HELLO` | C → S | `eid, name, resume, proof, dh`。`dh` 是 Client 這次握手的 DH 公開值（RFC 3526 group 14，2048 bit）。新連線的 `resume`、`proof` 是 `null`；重連時 `resume` 填 Token 的雜湊代號，`proof` 填以 Token 為金鑰對 `dh` 算的 HMAC，證明持有 Token 而不必送出它。 |
+| `WELCOME` | S → C | `eid, reply, id, dh, seal, input_seq, dash, ready_rev`。`dh` 是 Server 的 DH 公開值，雙方由此算出同一把 session key。`seal` 是以 session key 加密的 Token，Client 解開後留作重連憑證。`reply` 對應 HELLO 的 `eid`。序號用於續接輸入與 Ready。 |
 | `READY` | C → S | Auth、`eid, epoch, rev, ready`。`ready` 為 Boolean。同大廳採最大 `rev`。 |
 | `LOBBY_STATE` | S → C | `sync, epoch, phase, count, max, host, players`。`phase` 0=大廳、1=倒數、2=對局、3=結算。`count` 是剩餘倒數 ms。`max` 2～8。`players` 最多 8 列，每列 `[id,name,color,ready,connected]`，`color` 0～7，末兩欄為 Boolean。 |
 | `START_REQUEST` | C → S | Auth、`eid, epoch`。驗證大廳、房主、至少 2 人且所有成員在線並 Ready。 |
@@ -52,24 +52,24 @@ HELLO、READY、START_REQUEST、RETURN_LOBBY、LEAVE 和伺服器的 WELCOME、M
 以下每一行代表一個 datagram。JOIN ACK 和有憑證的 ACK 均有示例。
 
 ```jsonl
-{"v":3,"t":"HELLO","eid":"aaaaaaaaaaaaaaaaaaaaaaaa","name":"Alice","resume":null}
-{"v":3,"t":"WELCOME","eid":"bbbbbbbbbbbbbbbbbbbbbbbb","reply":"aaaaaaaaaaaaaaaaaaaaaaaa","id":1,"token":"111111111111111111111111","input_seq":0,"dash":0,"ready_rev":0}
-{"v":3,"t":"READY","id":1,"token":"111111111111111111111111","eid":"cccccccccccccccccccccccc","epoch":0,"rev":1,"ready":true}
+{"v":3,"t":"HELLO","eid":"aaaaaaaaaaaaaaaaaaaaaaaa","name":"Alice","resume":null,"proof":null,"dh":"5b02e7c1f9a43d68"}
+{"v":3,"t":"WELCOME","eid":"bbbbbbbbbbbbbbbbbbbbbbbb","reply":"aaaaaaaaaaaaaaaaaaaaaaaa","id":1,"dh":"8c3f19e24a7d05b6","seal":"24aa633dabfc932cd679f98f","input_seq":0,"dash":0,"ready_rev":0}
+{"v":3,"t":"READY","id":1,"eid":"cccccccccccccccccccccccc","epoch":0,"rev":1,"ready":true,"mac":"a6c1ea28677068aa852360bff2165746"}
 {"v":3,"t":"LOBBY_STATE","sync":7,"epoch":0,"phase":0,"count":0,"max":8,"host":1,"players":[[1,"Alice",0,true,true],[2,"Bob",1,true,true]]}
-{"v":3,"t":"START_REQUEST","id":1,"token":"111111111111111111111111","eid":"dddddddddddddddddddddddd","epoch":0}
+{"v":3,"t":"START_REQUEST","id":1,"eid":"dddddddddddddddddddddddd","epoch":0,"mac":"583764b7488fe1e8d96858883c4a3215"}
 {"v":3,"t":"MATCH_START","eid":"eeeeeeeeeeeeeeeeeeeeeeee","epoch":2,"duration":150000,"speed":200.0}
-{"v":3,"t":"INPUT","id":1,"token":"111111111111111111111111","epoch":2,"seq":21,"keys":9,"dash":0,"hist":[[9,0],[8,0],[8,0]]}
+{"v":3,"t":"INPUT","id":1,"epoch":2,"seq":21,"keys":9,"dash":0,"hist":[[9,0],[8,0],[8,0]],"mac":"9c81ae77cd697763089ae9e991ff447d"}
 {"v":3,"t":"STATE","epoch":2,"tick":40,"frame":21,"time":2000,"left":148000,"zone":[500,350,300],"stage":0,"next":18000,"p":[[1,606,291,100,100,3],[2,294,347,100,100,3]],"ack":[[1,38],[2,37]],"i":[[1,0,600,410]],"rates":[200,200]}
 {"v":3,"t":"ZONE_UPDATE","eid":"ffffffffffffffffffffffff","epoch":2,"stage":1,"target":[480,380,230],"end":50000}
 {"v":3,"t":"PLAYER_ELIMINATED","eid":"0123456789abcdef01234567","epoch":2,"player":2,"cause":"zone"}
 {"v":3,"t":"MATCH_END","eid":"123456789abcdef012345678","epoch":3,"winners":[1],"ranks":[[1,1,51200,83],[2,2,51200,0]]}
-{"v":3,"t":"PING","id":1,"token":"111111111111111111111111","ping":14}
+{"v":3,"t":"PING","id":1,"ping":14,"mac":"fc24283647eb56c15769454ecc433814"}
 {"v":3,"t":"PONG","ping":14}
-{"v":3,"t":"HEARTBEAT","id":1,"token":"111111111111111111111111"}
+{"v":3,"t":"HEARTBEAT","id":1,"mac":"502ea639076659e678609349718a796b"}
 {"v":3,"t":"ACK","ack":"aaaaaaaaaaaaaaaaaaaaaaaa"}
-{"v":3,"t":"ACK","id":1,"token":"111111111111111111111111","ack":"bbbbbbbbbbbbbbbbbbbbbbbb"}
-{"v":3,"t":"LEAVE","id":2,"token":"222222222222222222222222","eid":"23456789abcdef0123456789"}
+{"v":3,"t":"ACK","id":1,"ack":"bbbbbbbbbbbbbbbbbbbbbbbb","mac":"8480708482a18d67144543765f1150ce"}
+{"v":3,"t":"LEAVE","id":2,"eid":"23456789abcdef0123456789","mac":"1558781ea8adecf7e35a7b5782fe6b79"}
 {"v":3,"t":"ERROR","reply":"dddddddddddddddddddddddd","message":"All players must be connected and ready."}
-{"v":3,"t":"RETURN_LOBBY","id":1,"token":"111111111111111111111111","eid":"3456789abcdef0123456789a","epoch":3}
+{"v":3,"t":"RETURN_LOBBY","id":1,"eid":"3456789abcdef0123456789a","epoch":3,"mac":"61c2fb1751a30e7b25cb2e67102fa756"}
 {"v":3,"t":"SHUTDOWN","eid":"456789abcdef0123456789ab"}
 ```

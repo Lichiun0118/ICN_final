@@ -5,6 +5,7 @@ import socket
 import time
 
 from shared import config as C
+from shared import crypto
 from shared.protocol import CLIENT, PacketError, decode, encode, packet
 from server.player_manager import Players
 
@@ -67,7 +68,7 @@ class UDPServer:
             return
         try:
             if msg["resume"] is not None:
-                player = self.players.resume(msg["resume"], address, now)
+                player = self.players.resume(msg["resume"], msg["proof"], msg["dh"], address, now)
             elif self.accept_new():
                 player = self.players.add(msg["name"], address, now, self.rules.max_players)
             else:
@@ -78,7 +79,10 @@ class UDPServer:
         for pending_id, pending in list(player.reliable.pending.items()):
             if pending.message["t"] == "WELCOME":
                 player.reliable.acknowledge(pending_id)
-        eid = player.reliable.queue("WELCOME", now, id=player.id, token=player.token,
+        secret, public = crypto.keypair()
+        player.key = crypto.session_key(secret, msg["dh"])
+        eid = player.reliable.queue("WELCOME", now, id=player.id, dh=public,
+                                    seal=crypto.seal(player.key, player.token),
                                     reply=msg["eid"], input_seq=max(0, player.input_seq),
                                     dash=player.dash_seq, ready_rev=max(0, player.ready_rev))
         welcome = player.reliable.pending[eid].message
@@ -95,10 +99,10 @@ class UDPServer:
         player = self.players.addresses.get(address)
         left = self.leave_acks.get(address)
         if (msg["t"] == "LEAVE" and left is not None and now < left[2]
-                and (msg["id"], msg["token"]) == left[:2]):
+                and msg["id"] == left[0] and crypto.verify(left[1], msg)):
             self.send(packet("ACK", ack=msg["eid"]), address)
             return
-        if player is None or player.id != msg["id"] or player.token != msg["token"]:
+        if player is None or player.id != msg["id"] or not crypto.verify(player.key, msg):
             return
         if msg["t"] == "ACK":
             player.reliable.acknowledge(msg["ack"])

@@ -3,6 +3,7 @@ import json
 import re
 
 from shared import config as C
+from shared.crypto import TAG_HEX, valid_public
 
 VERSION = 3
 CLIENT_EVENTS = {"HELLO", "READY", "START_REQUEST", "LEAVE", "RETURN_LOBBY"}
@@ -60,6 +61,10 @@ def ident(value):
     return type(value) is str and re.fullmatch("[0-9a-f]{24}", value) is not None
 
 
+def tag_hex(value):
+    return type(value) is str and re.fullmatch(f"[0-9a-f]{{{TAG_HEX}}}", value) is not None
+
+
 def message_text(value):
     return (type(value) is str and 1 <= len(value) <= 120 and value.isascii()
             and value.isprintable())
@@ -81,9 +86,11 @@ player_row = row(pid, x, y, hp, stamina, integer(0, 7))
 item_row = row(seq, integer(0, 1), x, y)
 result_row = row(pid, integer(1, C.MAX_PLAYERS), ms, hp)
 
-AUTH = {"id": pid, "token": ident}
+# After WELCOME every client datagram carries an HMAC of its fields under the session key.
+AUTH = {"id": pid, "mac": tag_hex}
 CLIENT = {
-    "HELLO": {"eid": ident, "name": name, "resume": nullable(ident)},
+    "HELLO": {"eid": ident, "name": name, "resume": nullable(ident), "proof": nullable(tag_hex),
+              "dh": valid_public},
     "ACK": {**AUTH, "ack": ident},
     "READY": {**AUTH, "eid": ident, "epoch": seq, "rev": seq, "ready": boolean},
     "START_REQUEST": {**AUTH, "eid": ident, "epoch": seq},
@@ -95,8 +102,8 @@ CLIENT = {
     "LEAVE": {**AUTH, "eid": ident},
 }
 SERVER = {
-    "WELCOME": {**AUTH, "eid": ident, "reply": ident, "input_seq": seq,
-                "dash": seq, "ready_rev": seq},
+    "WELCOME": {"id": pid, "eid": ident, "reply": ident, "input_seq": seq,
+                "dash": seq, "ready_rev": seq, "dh": valid_public, "seal": ident},
     "ACK": {"ack": ident},
     "LOBBY_STATE": {"sync": seq, "epoch": seq, "phase": phase, "count": ms,
                     "max": integer(C.MIN_PLAYERS, C.MAX_PLAYERS),

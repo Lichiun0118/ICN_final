@@ -124,7 +124,7 @@ class GameClient(UDPClient):
         if self.status != "connected":
             return None
         self.error = ""
-        return self.reliable.queue(kind, now, id=self.id, token=self.token, **fields)
+        return self.reliable.queue(kind, now, sign=self.sign, id=self.id, **fields)
 
     def ready(self, value, now):
         self.ready_rev += 1

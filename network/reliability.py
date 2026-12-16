@@ -24,10 +24,12 @@ class Reliability:
         self.retries = 0
         self.expired = 0
 
-    def queue(self, kind, now, **fields):
+    def queue(self, kind, now, sign=None, **fields):
         key = event_id()
-        self.pending[key] = Pending(packet(kind, eid=key, **fields),
-                                    now, now + C.RELIABLE_TIMEOUT)
+        message = packet(kind, eid=key, **fields)
+        if sign is not None:
+            message["mac"] = sign(message)
+        self.pending[key] = Pending(message, now, now + C.RELIABLE_TIMEOUT)
         return key
 
     def acknowledge(self, key):

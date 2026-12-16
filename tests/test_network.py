@@ -135,8 +135,11 @@ class WireTests(unittest.TestCase):
         player = self.server.players.members[host.id]
         auth = dict(epoch=host.epoch, seq=9999, keys=RIGHT, dash=0, hist=[])
         forged = host.authenticated("INPUT", **auth)
-        forged["token"] = "0" * 24
+        forged["mac"] = "0" * 32  # a datagram without the session key's tag is ignored
         host.socket.sendto(encode(forged), self.server.address)
+        tampered = host.authenticated("INPUT", **auth)
+        tampered["keys"] = LEFT  # changed after signing
+        host.socket.sendto(encode(tampered), self.server.address)
         host.socket.sendto(b"{not json", self.server.address)
         host.socket.sendto(b"x" * 1600, self.server.address)
         host.socket.sendto(encode(host.authenticated("INPUT", **auth, hp=500)), self.server.address)

@@ -6,6 +6,7 @@ from network.reliability import Reliability
 from network.simulator import Simulator
 from network.statistics import Statistics
 from shared import config as C
+from shared import crypto
 from shared.protocol import RECONNECT_PENDING, SERVER, PacketError, decode, encode, packet
 
 
@@ -21,6 +22,8 @@ class UDPClient:
         self.stats = Statistics()
         self.clock = 0.0
         self.id = self.token = None
+        self.key = b""  # session key from the Diffie-Hellman exchange in HELLO/WELCOME
+        self.dh_secret = None
         self.hello_id = None
         self.status = "idle"
         self.error = ""
@@ -32,11 +35,20 @@ class UDPClient:
         self.simulator.queue.clear()
         self.status, self.error = "connecting", ""
         self.deadline = now + C.CONNECT_TIMEOUT
-        self.hello_id = self.reliable.queue("HELLO", now, name=self.name,
-                                            resume=self.token if resume else None)
+        self.dh_secret, public = crypto.keypair()
+        resume = resume and self.token is not None
+        self.hello_id = self.reliable.queue(
+            "HELLO", now, name=self.name, dh=public,
+            resume=crypto.handle(self.token) if resume else None,
+            proof=crypto.proof(self.token, public) if resume else None)
+
+    def sign(self, message):
+        return crypto.tag(self.key, message)
 
     def authenticated(self, kind, **fields):
-        return packet(kind, id=self.id, token=self.token, **fields)
+        message = packet(kind, id=self.id, **fields)
+        message["mac"] = self.sign(message)
+        return message
 
     def _write(self, data):
         try:
@@ -62,7 +74,8 @@ class UDPClient:
         if kind == "WELCOME":
             if msg["reply"] != self.hello_id or self.status not in ("connecting", "connected"):
                 return
-            self.id, self.token = msg["id"], msg["token"]
+            self.key = crypto.session_key(self.dh_secret, msg["dh"])
+            self.id, self.token = msg["id"], crypto.unseal(self.key, msg["seal"])
             self.welcome(msg)
             self.send(self.authenticated("ACK", ack=msg["eid"]), now)
             self.reliable.acknowledge(self.hello_id)
