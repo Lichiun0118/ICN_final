@@ -54,6 +54,8 @@ class Match:
             player.input_seq, player.keys, player.applied_seq = -1, 0, 0
             player.steps.clear()
             player.input_budget = 0
+            player.input_reserve = player.input_calm = 0
+            player.input_primed = False
             player.dash_left = player.boost_left = 0
         for _ in range(min(3, C.ITEM_LIMIT)):
             self.items.spawn(self.zone)
@@ -74,12 +76,31 @@ class Match:
         # average of one per tick, with a small burst, absorbs jitter but blocks speed-ups.
         if not p.connected:
             p.steps.clear()
+            p.input_primed = False
         p.input_budget = min(C.INPUT_BURST, p.input_budget + 1)
-        while p.steps and p.input_budget >= 1:
+        # Adaptive jitter buffer. A client whose INPUTs land near the tick boundary (the
+        # Windows frame clock jitters by ~15 ms) sometimes misses a tick and catches up on
+        # the next, so others see it stop and jump. After such a miss the server keeps one
+        # spare step queued for that player, and drops it once the spare goes unused.
+        if not p.input_primed and len(p.steps) > p.input_reserve:
+            p.input_primed = True
+        if p.input_reserve and len(p.steps) <= p.input_reserve:
+            p.input_calm = 0  # the spare step was needed this tick
+        applied = 0
+        while (p.input_primed and p.steps and p.input_budget >= 1
+               and (applied == 0 or len(p.steps) > p.input_reserve)):
             seq, keys, dash = p.steps.popleft()
             p.input_budget -= 1
             advance_body(p, keys, dash, self.rules.speed, p.boost_left > 0, dt)
             p.applied_seq = seq
+            applied += 1
+        if p.input_primed and not applied:
+            p.input_primed, p.input_calm = False, 0
+            p.input_reserve = min(C.INPUT_RESERVE_MAX, p.input_reserve + 1)
+        elif applied:
+            p.input_calm += 1
+            if p.input_reserve and p.input_calm >= C.INPUT_RESERVE_DECAY:
+                p.input_reserve, p.input_calm = p.input_reserve - 1, 0
         p.boost_left = max(0, round(p.boost_left - dt, 6))
         if not self.zone.contains(p.x, p.y):
             p.hp = max(0, p.hp - self.rules.damage * dt)

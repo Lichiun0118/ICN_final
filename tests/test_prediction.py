@@ -31,6 +31,41 @@ class PredictionTests(unittest.TestCase):
             lowest = min(lowest, player.stamina)
         self.assertLess(lowest, C.MAX_STAMINA - C.DASH_COST / 2)  # the dashes happened
 
+    def run_arrivals(self, arrivals):
+        """Feed batches of INPUTs per server tick; return the steps applied each tick."""
+        player = Player(1, "A", 0, "a" * 24, ("127.0.0.1", 1), 0)
+        other = Player(2, "B", 1, "b" * 24, ("127.0.0.1", 2), 0)
+        match = Match([player, other], C.Rules(), Random(5))
+        seq, applied = 0, []
+        for tick, count in enumerate(arrivals, 1):
+            for _ in range(count):
+                seq += 1
+                queue_input(player, seq, 0, 0)  # stand still: running right leaves the zone
+            before = player.applied_seq
+            match.advance(tick * TICK)
+            applied.append(player.applied_seq - before)
+        return player, applied
+
+    def test_steady_inputs_get_no_extra_delay(self):
+        player, applied = self.run_arrivals([1] * 300)
+        self.assertEqual(applied, [1] * 300)
+        self.assertEqual(player.input_reserve, 0)
+
+    def test_jittery_inputs_keep_a_spare_step_instead_of_stuttering(self):
+        # A client sending near the tick boundary: some ticks get nothing, the next two.
+        rng = Random(3)
+        arrivals = [1] * 20
+        while len(arrivals) < 600:
+            arrivals += [0, 2] if rng.random() < 0.15 else [1]
+        player, applied = self.run_arrivals(arrivals)
+        first_miss = applied.index(0)
+        # One stall when the buffer kicks in, then exactly one step every tick.
+        self.assertEqual(applied[first_miss + 1:], [1] * (len(applied) - first_miss - 1))
+        self.assertEqual(player.input_reserve, 1)
+        # Once the client is steady again, the spare step is dropped after the decay window.
+        player, applied = self.run_arrivals(arrivals[:60] + [1] * (C.INPUT_RESERVE_DECAY + 50))
+        self.assertEqual(player.input_reserve, 0)
+
     def test_replays_unacknowledged_inputs_and_smooths_correction(self):
         prediction = Prediction(200, 0)
         prediction.reconcile(100, 100, C.MAX_STAMINA, False, 0)

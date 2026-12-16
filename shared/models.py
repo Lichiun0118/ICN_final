@@ -32,6 +32,9 @@ class Player:
     steps: deque = field(default_factory=deque)  # queued (seq, keys, dash)
     applied_seq: int = 0
     input_budget: float = 0
+    input_reserve: int = 0  # spare queued steps kept against send-timing jitter
+    input_primed: bool = False  # the queue has filled up to the reserve and is draining
+    input_calm: int = 0  # ticks since the spare step was last needed
     dash_left: float = 0
     boost_left: float = 0
 

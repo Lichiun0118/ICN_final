@@ -64,6 +64,19 @@
 
 逐秒樣本見 [verification-interp.csv](verification-interp.csv)，以 `snapshot_rate`、`interp_delay_ms`、`delay_ms_each_way` 與 `configured_loss_pct_each_way` 欄位區分 15 組。
 
+## 遊戲內開房時主機角色的頓挫
+
+試玩 Host Game 時，其他玩家看到開房者的角色一段一段地移動，反過來則正常。量測 Server 每個 tick 替各玩家走的步數（正常應為 1），開房者另一側是獨立行程的機器人，兩者都左右來回移動。修正前的數據以 `INPUT_RESERVE_MAX = 0` 重現原本行為，三次差異很大，取決於開房時剛好對上的時間點：
+
+| 版本 | 開房者：1 步 | 0 步（停住） | 2 步（補跳） | 另一位玩家 |
+| --- | ---: | ---: | ---: | --- |
+| 修正前（三次，各 366 tick） | 256 / 285 / 362 | 55 / 41 / 2 | 55 / 40 / 2 | 359 次 1 步、7 次 0 步 |
+| 修正後（440 tick） | 440 | 0 | 0 | 全部 1 步 |
+
+- 原因：Windows 上 pygame 的畫格計時精度約 15.6 ms，不論是否開房都有 25–35% 的畫格拖到 31 ms，INPUT 的送出時間因此抖動約 15 ms；Server 的 tick 也因 `select` 逾時精度抖動約 10 ms。開房者的 Client 與 Server 同時啟動，送出時間點正好貼著 tick 邊界，偶爾早一點、偶爾晚一點，就出現停住再補跳。其他 Client 的時間點與 Server 錯開，只是運氣好沒碰到。
+- 先嘗試讓 Client 依 STATE 抵達時間把 INPUT 對準 tick 中間，量到 INPUT 確實落在 tick 前 10–30 ms，但頓挫仍在，因為抖動本身就和半個 tick 同級，已撤回。
+- 改為 Server 端的自適應緩衝（見 ARCHITECTURE）。8 人壓測下其他玩家的落後與斷糧與修正前相同（區網 76 ms、100 ms 單向 178 ms、受損網路 178 ms 與 12.8%），受損網路的預測校正由 0.50 px 降為 0.29 px。
+
 ## 圖形實機驗收
 
 在同一台電腦開啟 Server 與兩個圖形 Client（Alice、Bob），連線 `127.0.0.1:5000`。依序確認以下流程，與 Server 紀錄相符：
