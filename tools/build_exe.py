@@ -5,6 +5,7 @@
 
 The game hosts rooms itself (Host Game), so this one file is all a player needs.
 """
+from importlib.util import find_spec
 from pathlib import Path
 import subprocess
 import sys
@@ -13,6 +14,13 @@ ROOT = Path(__file__).resolve().parent.parent
 
 
 def main():
+    missing = [name for name in ("PyInstaller", "pygame") if find_spec(name) is None]
+    if missing:
+        sys.exit(f"{', '.join(missing)} is not installed for {sys.executable}.\n"
+                 "Install the build requirements into this Python first, or use the project's "
+                 "virtual environment:\n"
+                 "    .venv\\Scripts\\python.exe -m pip install -r requirements-build.txt\n"
+                 "    .venv\\Scripts\\python.exe -m tools.build_exe")
     command = [
         sys.executable, "-m", "PyInstaller", "--noconfirm", "--clean",
         "--onefile", "--windowed",  # one .exe, no console window behind the game
