@@ -224,6 +224,25 @@ class NetworkUnitTests(unittest.TestCase):
         self.assertEqual(stats.loss, 0)
         self.assertEqual(stats.out_of_order, 2)
 
+    def test_adaptive_interpolation_follows_delivery_jitter(self):
+        interp = Interpolation(adaptive=True)
+        now = 10.0
+        for tick in range(200):  # steady 20 Hz delivery: one interval plus margin is enough
+            interp.push({"time": tick * 50, "p": [], "zone": [0, 0, 0]}, now + tick * 0.05)
+            interp.sample(now + tick * 0.05 + 0.02)
+        self.assertAlmostEqual(interp.delay, 0.055, delta=0.003)  # 50 ms interval + 5 ms margin
+        self.assertEqual(interp.starved, 0)
+        # Every third snapshot now arrives 40 ms late: the delay rises to cover it.
+        for tick in range(200, 300):
+            late = 0.04 if tick % 3 == 0 else 0.0
+            interp.push({"time": tick * 50, "p": [], "zone": [0, 0, 0]}, now + tick * 0.05 + late)
+            interp.sample(now + tick * 0.05 + late + 0.02)
+        self.assertAlmostEqual(interp.delay, 0.095, delta=0.003)  # + 40 ms lateness
+        fixed = Interpolation(adaptive=False)
+        fixed.push({"time": 0, "p": [], "zone": [0, 0, 0]}, 10)
+        fixed.sample(11)
+        self.assertEqual(fixed.delay, C.INTERPOLATION_DELAY)
+
     def test_interpolation_and_nonblocking_delay(self):
         interp = Interpolation()
         interp.push({"time": 0, "p": [[1, 0, 0, 100]], "zone": [100, 100, 200]}, 10.0)

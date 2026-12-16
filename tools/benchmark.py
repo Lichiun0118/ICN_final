@@ -31,13 +31,14 @@ class View:
     """Accumulates how far behind the interpolated other players are drawn."""
 
     def __init__(self):
-        self.frames = self.lag = self.error = self.points = 0
+        self.frames = self.lag = self.error = self.points = self.delay = 0
 
     def observe(self, client, actual, server_ms, now):
         state = client.interpolation.sample(now)
         if state is None:
             return
         self.frames += 1
+        self.delay += client.interpolation.delay * 1000
         self.lag += server_ms - client.interpolation.target
         for pid, x, y, *_ in state["p"]:
             if pid != client.id and pid in actual:
@@ -45,7 +46,8 @@ class View:
                 self.points += 1
 
     def row(self, client):
-        return {"display_lag_ms": round(self.lag / self.frames, 1) if self.frames else 0.0,
+        return {"interp_delay_ms": round(self.delay / self.frames, 1) if self.frames else 0.0,
+                "display_lag_ms": round(self.lag / self.frames, 1) if self.frames else 0.0,
                 "others_error_px": round(self.error / self.points, 2) if self.points else 0.0,
                 "starved_pct": round(client.interpolation.starved_pct, 2)}
 
@@ -135,7 +137,7 @@ class Experiment:
                            **client.stats.row(client.latency, client.rates),
                            "prediction_error_px": client.prediction_error,
                            "snapshot_rate": C.SNAPSHOT_RATE,
-                           "interp_delay_ms": round(C.INTERPOLATION_DELAY * 1000),
+                           "interp_adaptive": C.INTERP_ADAPTIVE,
                            **views[client.id].row(client)}
                     if writer is None:
                         writer = csv_writer(save, list(row))
@@ -166,7 +168,8 @@ class Experiment:
         print(f"Others shown {mean('display_lag_ms'):.0f} ms behind the server, "
               f"{mean('others_error_px'):.1f} px from their true position; "
               f"starved {mean('starved_pct'):.1f}% of frames; RX {rx / 1000:.2f} KB/s per client "
-              f"({C.SNAPSHOT_RATE} Hz snapshots, {C.INTERPOLATION_DELAY * 1000:.0f} ms delay)")
+              f"({C.SNAPSHOT_RATE} Hz snapshots, "
+              f"{'adaptive' if C.INTERP_ADAPTIVE else 'fixed'} delay {mean('interp_delay_ms'):.0f} ms)")
         print(f"CSV: {args.csv}")
 
 
@@ -181,15 +184,17 @@ def main():
     parser.add_argument("--seed", type=int, default=17)
     parser.add_argument("--snapshot-rate", type=int, choices=(5, 10, 20), default=C.SNAPSHOT_RATE,
                         help="STATE snapshots per second (server tick is %d Hz)" % C.TICK_RATE)
-    parser.add_argument("--interp-delay", type=int, default=round(C.INTERPOLATION_DELAY * 1000),
-                        help="how far behind, in ms, clients draw the other players")
+    parser.add_argument("--interp-delay", type=int,
+                        help="fixed delay in ms for drawing the other players (default: adaptive)")
     parser.add_argument("--csv", type=Path, required=True)
     args = parser.parse_args()
     if not 5 <= args.seconds <= 3500:
         parser.error("--seconds must be between 5 and 3500")
-    if not 0 <= args.interp_delay <= 1000:
+    if args.interp_delay is not None and not 0 <= args.interp_delay <= 1000:
         parser.error("--interp-delay must be between 0 and 1000 ms")
-    C.SNAPSHOT_RATE, C.INTERPOLATION_DELAY = args.snapshot_rate, args.interp_delay / 1000
+    C.SNAPSHOT_RATE = args.snapshot_rate
+    if args.interp_delay is not None:
+        C.INTERP_ADAPTIVE, C.INTERPOLATION_DELAY = False, args.interp_delay / 1000
     clients = []
     server = None
     try:

@@ -28,7 +28,7 @@ python -m tools.benchmark --players 8 --seconds 12 --delay 100 --finish --csv me
 python -m tools.benchmark --players 8 --seconds 12 --delay 100 --loss 10 --reorder --finish --csv measurements/8p-impaired.csv
 ```
 
-`--snapshot-rate`（5、10、20 Hz）與 `--interp-delay`（ms）可覆寫 `shared/config.py` 的快照頻率與插值延遲，用來比較其他玩家的顯示延遲，例如：
+`--snapshot-rate`（5、10、20 Hz）可覆寫快照頻率；插值延遲預設自動調整，加上 `--interp-delay`（ms）則改為固定值，用來比較其他玩家的顯示延遲，例如：
 
 ```text
 python -m tools.benchmark --players 8 --seconds 12 --delay 100 --loss 10 --reorder --finish --snapshot-rate 10 --interp-delay 160 --csv measurements/old.csv
@@ -48,9 +48,9 @@ python -m tools.benchmark --players 8 --seconds 12 --delay 100 --loss 10 --reord
 | `estimated_loss_pct` | 當局首個收到的 STATE 到目前最大 `frame` 間，`100 × (預期數 − 唯一收到數) / 預期數`。最近 256 frame 內的遲到封包可以修正缺口。未涵蓋首包前、最後封包後、其他訊息，亦可能暫時計入尚未到達的快照。 |
 | `out_of_order_packets` | 收到比最新 STATE 更舊或同序號的筆數。這些快照不覆寫畫面。 |
 | `server_tick_hz, snapshot_hz, max_state_bytes` | Server 的近期執行頻率與 Client 看到最大的 STATE JSON 封包。 |
-| `snapshot_rate, interp_delay_ms` | 壓測使用的快照頻率與插值延遲。 |
+| `snapshot_rate, interp_adaptive, interp_delay_ms` | 壓測使用的快照頻率、插值延遲是否自動調整，以及實際插值延遲的平均。 |
 | `display_lag_ms, others_error_px` | 壓測工具以 60 FPS 取樣：其他玩家在畫面上比 Server 落後的時間，以及與 Server 實際位置的平均距離。遊戲本身的 CSV 不含這兩欄。 |
-| `starved_pct` | 插值斷糧比例：要顯示的時間點已超過最新快照的畫格比例，這些畫格其他玩家會停住。F3 顯示為 `Interp hold`。 |
+| `starved_pct` | 插值斷糧比例：要顯示的時間點已超過最新快照的畫格比例，這些畫格其他玩家會停住。F3 的 `Interp` 一列顯示為 hold。 |
 | `prediction_error_px` | 自己角色最近 50 次快照校正的平均距離（px）。越小代表預測越準，淘汰後或尚未開始預測時為空白。 |
 | `simulator_drops, control_retries` | 壓測工具額外記錄模擬器丟棄數和 Client 可靠事件重送數。含兩個方向的模擬丟棄，與 STATE 的估計丟包率定義不同。 |
 
@@ -85,4 +85,4 @@ python -m tools.benchmark --players 8 --seconds 12 --delay 100 --loss 10 --reord
 | 圈外傷害、最大玩家數 | `--zone-damage 15 --max-players 4` |
 | 100 ms 延遲、10% 丟包、亂序 | Client Settings 預設，或 `--test-mode --delay 100 --loss 10 --reorder` |
 | 看 JSON 驗證與重送 | `shared/protocol.py`、`network/reliability.py`、`server/main.py --debug` 提供拒收紀錄 |
-| 比較快照速率或插值 | `shared/config.py` 的 `TICK_RATE`、`SNAPSHOT_RATE`、`INTERPOLATION_DELAY`，或壓測的 `--snapshot-rate`、`--interp-delay` |
+| 比較快照速率或插值 | `shared/config.py` 的 `TICK_RATE`、`SNAPSHOT_RATE`、`INTERPOLATION_DELAY`、`INTERP_ADAPTIVE`，或壓測的 `--snapshot-rate`、`--interp-delay` |

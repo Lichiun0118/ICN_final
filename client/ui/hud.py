@@ -43,7 +43,7 @@ def draw(v, app, state, now):
             f"RTT avg/min/max   {summary}",
             f"Estimated loss   {data['estimated_loss_pct']:.1f}%",
             f"Old frames   {data['out_of_order_packets']}",
-            f"Interp hold   {c.interpolation.starved_pct:.1f}%",
+            f"Interp   {c.interpolation.delay * 1000:.0f} ms · hold {c.interpolation.starved_pct:.1f}%",
             f"Tick / snapshot   {data['server_tick_hz']:.1f} / {data['snapshot_hz']:.1f} Hz",
             f"Max STATE   {data['max_state_bytes']} B",
             f"Retries   {c.reliable.retries}",
