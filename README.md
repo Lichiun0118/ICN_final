@@ -35,6 +35,13 @@ LastZone\
 
 把整個資料夾（或壓縮檔）給同學即可，`assets` 要和 exe 放在一起；少了它遊戲仍可執行，但會改用系統字體。若想只傳一個檔案，用 `--single` 產生把資源包在裡面的 `dist\LastZone.exe`（約 18 MB）。設定與重連資料存在 `%LOCALAPPDATA%\LastZone`。第一次開房時 Windows 防火牆會詢問 `LastZone.exe`，請允許私人網路。GitHub Actions 每次也會打包資料夾版，在該次執行頁面的 **LastZone-windows** artifact 下載。
 
+發布新版：推送版本 tag，`.github/workflows/release.yml` 會在 GitHub 上跑測試、打包資料夾版並自我測試，再建立 Release 並附上 `LastZone-<版本>-windows.zip`：
+
+```powershell
+git tag v1.0.0
+git push origin v1.0.0
+```
+
 `LastZone.exe --self-test`（或 `python -m client.main --self-test`）會確認字體載入、自動開房、加入、送出一則聊天並等 Server 回傳，成功時結束碼為 0（找不到字體為 2），用來確認打包結果可用。
 
 介面字體是隨遊戲附上的 [jf open 粉圓](https://github.com/justfont/open-huninn-font)（SIL OFL 1.1，授權見 `assets/fonts/jf-openhuninn-LICENSE.txt`），每台電腦顯示都相同，打包的 exe 也已內含。

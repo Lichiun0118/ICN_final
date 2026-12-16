@@ -1,0 +1,63 @@
+name: release
+
+# Push a version tag (git tag v1.0.0 && git push origin v1.0.0) to publish a GitHub Release
+# with the Windows build: LastZone.exe and its assets folder, zipped.
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write  # create the release and upload the zip
+
+jobs:
+  windows:
+    name: Build and publish
+    runs-on: windows-latest
+    timeout-minutes: 20
+    env:
+      SDL_VIDEODRIVER: dummy
+      SDL_AUDIODRIVER: dummy
+      PYTHONIOENCODING: utf-8
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.13"
+          cache: pip
+
+      - name: Install dependencies
+        run: python -m pip install -r requirements-build.txt
+
+      - name: Tests
+        run: python -m unittest discover -s tests
+
+      - name: Build LastZone.exe with an assets folder
+        run: python -m tools.build_exe
+
+      - name: Self-test the packaged exe
+        shell: pwsh
+        run: |
+          $run = Start-Process -FilePath dist\LastZone\LastZone.exe -ArgumentList --self-test -Wait -PassThru
+          "Exit code $($run.ExitCode)"
+          exit $run.ExitCode
+
+      - name: Zip
+        shell: pwsh
+        run: Compress-Archive -Path dist\LastZone -DestinationPath "LastZone-${{ github.ref_name }}-windows.zip"
+
+      - name: Publish the release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          $notes = @"
+          ## 下載與遊玩
+
+          下載 **LastZone-$env:TAG-windows.zip**，解壓縮後雙擊 ``LastZone\LastZone.exe``，不需要安裝 Python。
+          ``assets`` 資料夾要和 exe 放在一起。選 **Host Game** 開房，同一區網的朋友選 **Join Game**，輸入大廳顯示的位址即可加入。
+          第一次開房時 Windows 防火牆會詢問，請允許私人網路。所有玩家需使用同一版本。
+
+          "@
+          gh release create $env:TAG "LastZone-$env:TAG-windows.zip" --title "Last Zone $env:TAG" --notes $notes --generate-notes
