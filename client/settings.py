@@ -10,6 +10,7 @@ from shared import config as C
 CHOICES = {
     "language": ("en", "zh"),
     "fps": (60, 120, 144),
+    "quality": ("low", "medium", "high"),
     "interp": ("auto", 50, 100, 160),
     "delay": C.SIM_DELAYS,
     "loss": C.SIM_LOSSES,
@@ -19,7 +20,7 @@ CHOICES = {
     "damage": (5, 10, 15, 25),
 }
 DEFAULTS = {
-    "language": "en", "overlay": False, "fullscreen": False, "fps": 60,
+    "language": "en", "overlay": False, "fullscreen": False, "fps": 60, "quality": "high",
     "prediction": True, "interp": "auto",
     "test_mode": False, "delay": 0, "loss": 0, "reorder": False,
     "name": "", "host": C.LOCAL_HOST, "port": C.PORT,

@@ -8,18 +8,18 @@ from client.ui.theme import BG, PANEL, CARD, LINE, MINT, MUTED, TEXT, RED
 def backdrop(v):
     v.rect((674, 68, 598, 684), PANEL, 24, LINE)
     for x in range(696, 1260, 28):
-        pg.draw.line(v.canvas, (34, 48, 51), (x, 93), (x, 725))
+        v.line((34, 48, 51), (x, 93), (x, 725))
     for y in range(94, 740, 28):
-        pg.draw.line(v.canvas, (34, 48, 51), (698, y), (1246, y))
-    pg.draw.circle(v.canvas, (28, 57, 49), (971, 417), 217)
+        v.line((34, 48, 51), (698, y), (1246, y))
+    v.circle((28, 57, 49), (971, 417), 217)
     for radius, color in ((217, MINT), (164, (69, 125, 107)), (105, (57, 102, 86))):
-        pg.draw.circle(v.canvas, color, (971, 417), radius, 2)
-    pg.draw.line(v.canvas, LINE, (958, 417), (983, 417), 2)
-    pg.draw.line(v.canvas, LINE, (971, 404), (971, 429), 2)
+        v.circle(color, (971, 417), radius, 2)
+    v.line(LINE, (958, 417), (983, 417), 2)
+    v.line(LINE, (971, 404), (971, 429), 2)
     for x, y, color in ((852, 320, MINT), (1105, 479, (246, 191, 115)),
                         (1016, 352, (121, 190, 255)), (1150, 600, RED)):
-        pg.draw.circle(v.canvas, BG, (x, y), 15)
-        pg.draw.circle(v.canvas, color, (x, y), 10)
+        v.circle(BG, (x, y), 15)
+        v.circle(color, (x, y), 10)
     v.label("SURVIVAL MAP", 701, 98, 16, MUTED, bold=True)
     v.label(f"{C.MAP_WIDTH} × {C.MAP_HEIGHT}", 1246, 718, 16, MUTED, align="topright")
 
@@ -54,9 +54,13 @@ def draw(v, app):
         v.button("set:fullscreen", tr("Fullscreen  {value}", value=on_off(s["fullscreen"])),
                  (77, 495, 500, 46))
         v.button("set:fps", tr("Frame rate cap  {value} FPS", value=s["fps"]), (77, 551, 500, 46))
-        v.label(tr("F11 toggles fullscreen at any time."), 78, 606, 17, MUTED)
+        v.button("set:quality", tr("Graphics quality  {value}", value=tr(s["quality"].title())),
+                 (77, 607, 500, 46))
+        v.label(tr("F11 toggles fullscreen at any time."), 78, 662, 17, MUTED)
+        v.label(tr("High draws at your screen's resolution; Low is the lightest."), 78, 685, 17, MUTED,
+                width=560)
         v.label(tr("Click a setting to cycle its presets. Settings are saved on this computer."),
-                78, 690, 17, MUTED, width=560)
+                78, 740, 17, MUTED, width=560)
 
         x, w = 712, 522
         v.label(tr("Network techniques"), x, 100, 25, bold=True)

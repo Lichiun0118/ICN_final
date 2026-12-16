@@ -23,12 +23,58 @@ class Hit:
     action: str
 
 
-class View:
+QUALITIES = ("low", "medium", "high")
+
+
+def render_scale(quality, window):
+    """Canvas pixels per layout pixel. High quality draws at the window's own resolution."""
+    if quality != "high":
+        return 1.0
+    width, height = window.get_size()
+    scale = min(width / C.VIEW_WIDTH, height / C.VIEW_HEIGHT)
+    return max(1.0, min(2.0, scale))  # exactly the window's scale, so nothing is resampled
+
+
+class Pen:
+    """Draws in layout coordinates on a surface that may be scaled up by k."""
+
+    def __init__(self, surface, k=1.0, antialias=False):
+        self.surface, self.k, self.antialias = surface, k, antialias
+
+    def p(self, point):
+        return round(point[0] * self.k), round(point[1] * self.k)
+
+    def n(self, value):
+        return max(1, round(value * self.k)) if value else 0
+
+    def box(self, box):
+        x, y, width, height = (box.x, box.y, box.w, box.h) if isinstance(box, pg.Rect) else box
+        left, top = self.p((x, y))
+        right, bottom = self.p((x + width, y + height))
+        return pg.Rect(left, top, right - left, bottom - top)
+
+    def line(self, color, start, end, width=1):
+        pg.draw.line(self.surface, color, self.p(start), self.p(end), self.n(width))
+
+    def lines(self, color, closed, points, width=1):
+        pg.draw.lines(self.surface, color, closed, [self.p(point) for point in points], self.n(width))
+
+    def circle(self, color, center, radius, width=0):
+        draw = pg.draw.aacircle if self.antialias and hasattr(pg.draw, "aacircle") else pg.draw.circle
+        draw(self.surface, color, self.p(center), max(1, round(radius * self.k)), self.n(width))
+
+    def rect(self, color, box, width=0, radius=0):
+        pg.draw.rect(self.surface, color, self.box(box), self.n(width), border_radius=self.n(radius))
+
+
+class View(Pen):
     def __init__(self):
-        self.canvas = pg.Surface((C.VIEW_WIDTH, C.VIEW_HEIGHT)).convert()
+        super().__init__(None)
         self.hits = []
         self.mouse = (-1, -1)
         self.fonts = {}
+        self.smooth = True
+        self.resize(1.0)
         name = next((name for name in ("microsoftjhenghei", "pingfangtc", "notosanscjk", "arial")
                      if pg.font.match_font(name)), None)
         self.family = name and pg.font.match_font(name)
@@ -36,8 +82,21 @@ class View:
         self.bold_family = name and pg.font.match_font(name, bold=True)
         self.display_family = pg.font.match_font("bahnschrift") or self.family
 
-    def begin(self, window):
-        self.canvas.fill(BG)
+    def resize(self, k):
+        self.k = k
+        size = (round(C.VIEW_WIDTH * k), round(C.VIEW_HEIGHT * k))
+        if self.surface is None or self.surface.get_size() != size:
+            self.surface = pg.Surface(size).convert()
+
+    @property
+    def canvas(self):
+        return self.surface
+
+    def begin(self, window, quality="medium"):
+        self.resize(render_scale(quality, window))
+        self.smooth = quality != "low"
+        self.antialias = quality != "low"
+        self.surface.fill(BG)
         self.hits.clear()
         x, y, scale = self.transform(window)
         mx, my = pg.mouse.get_pos()
@@ -52,36 +111,42 @@ class View:
         x, y, scale = self.transform(window)
         size = (max(1, round(C.VIEW_WIDTH * scale)), max(1, round(C.VIEW_HEIGHT * scale)))
         window.fill(BG)
-        frame = self.canvas if scale == 1 else pg.transform.smoothscale(self.canvas, size)
+        frame = self.surface
+        if frame.get_size() != size:
+            frame = (pg.transform.smoothscale if self.smooth else pg.transform.scale)(frame, size)
         window.blit(frame, (round(x), round(y)))
         pg.display.flip()
 
     def rect(self, box, color=PANEL, radius=10, border=None):
         box = pg.Rect(box)
-        pg.draw.rect(self.canvas, color, box, border_radius=radius)
+        pg.draw.rect(self.surface, color, self.box(box), border_radius=self.n(radius))
         if border:
-            pg.draw.rect(self.canvas, border, box, width=1, border_radius=radius)
+            pg.draw.rect(self.surface, border, self.box(box), width=self.n(1),
+                         border_radius=self.n(radius))
         return box
+
+    def font(self, family, size, bold):
+        key = family, size, bold
+        if key not in self.fonts:
+            font = pg.font.Font(family, size)
+            font.set_bold(bold)
+            self.fonts[key] = font
+        return self.fonts[key]
 
     def label(self, value, x, y, size=22, color=TEXT, *, bold=False, align="topleft", width=None):
         family = self.display_family if bold and value.isascii() else self.family
         synthetic = bold
         if bold and not value.isascii() and self.bold_family not in (None, self.family):
             family, synthetic = self.bold_family, False
-        key = family, size, synthetic
-        if key not in self.fonts:
-            font = pg.font.Font(family, size)
-            font.set_bold(synthetic)
-            self.fonts[key] = font
-        font = self.fonts[key]
-        if width is not None and font.size(value)[0] > width:
-            while value and font.size(value + "…")[0] > width:
+        font = self.font(family, max(1, round(size * self.k)), synthetic)
+        if width is not None and font.size(value)[0] > width * self.k:
+            while value and font.size(value + "…")[0] > width * self.k:
                 value = value[:-1]
             value += "…"
         graphic = font.render(value, True, color)
         bounds = graphic.get_rect()
-        setattr(bounds, align, (round(x), round(y)))
-        self.canvas.blit(graphic, bounds)
+        setattr(bounds, align, self.p((x, y)))
+        self.surface.blit(graphic, bounds)
 
     def button(self, action, title, box, *, primary=False, enabled=True):
         box = pg.Rect(box)
