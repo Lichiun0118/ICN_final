@@ -6,6 +6,7 @@
 The game hosts rooms itself (Host Game), so this one file is all a player needs.
 """
 from importlib.util import find_spec
+import os
 from pathlib import Path
 import subprocess
 import sys
@@ -29,6 +30,7 @@ def main():
         "--distpath", str(ROOT / "dist"),
         "--workpath", str(ROOT / "build"),
         "--specpath", str(ROOT / "build"),
+        "--add-data", f"{ROOT / 'assets' / 'fonts'}{os.pathsep}assets/fonts",  # the game font
         # Imported lazily by client.main, so name them for the analysis.
         "--hidden-import", "client.game",
         "--hidden-import", "client.selftest",

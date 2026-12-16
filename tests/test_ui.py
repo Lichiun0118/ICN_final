@@ -29,6 +29,8 @@ class ScreenTest(unittest.TestCase):
                                    test_mode=True, delay=100, loss=10, reorder=False)
             game = Game(args)
             self.addCleanup(pg.quit)
+            from client.ui.theme import GAME_FONT
+            self.assertEqual(game.renderer.view.family, str(GAME_FONT))  # the bundled font loads
             self.addCleanup(game.drop_client)
             for size in ((790, 500), (1280, 800)):
                 game.window = pg.display.set_mode(size, pg.RESIZABLE)

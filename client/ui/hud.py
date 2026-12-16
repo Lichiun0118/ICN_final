@@ -55,7 +55,7 @@ def draw(v, app, state, now):
                if c.prediction_error is not None else tr("off")),
         ]
         for index, line in enumerate(rows):
-            v.label(line, x, 391 + index * 21, 15, MUTED, width=208)
+            v.label(line, x, 391 + index * 21, 14, MUTED, width=212)
     notes = [(pid, cause) for stamp, pid, cause in c.notes if now - stamp < 5]
     for index, (pid, cause) in enumerate(notes[-3:]):
         reason = tr({"zone": "eliminated", "left": "left the match", "timeout": "timed out"}[cause])

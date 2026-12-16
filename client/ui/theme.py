@@ -1,4 +1,6 @@
 from dataclasses import dataclass
+from pathlib import Path
+import sys
 
 import pygame as pg
 
@@ -24,6 +26,10 @@ class Hit:
 
 
 QUALITIES = ("low", "medium", "high")
+# jf open huninn (SIL OFL 1.1), shipped with the game so every computer shows the same text.
+# A packaged .exe unpacks its data under sys._MEIPASS.
+ASSETS = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2])) / "assets"
+GAME_FONT = ASSETS / "fonts" / "jf-openhuninn-2.1.ttf"
 
 
 def render_scale(quality, window):
@@ -75,6 +81,13 @@ class View(Pen):
         self.fonts = {}
         self.smooth = True
         self.resize(1.0)
+        if GAME_FONT.is_file():
+            # One rounded face for everything. It has a single weight and is already sturdy,
+            # so headings stand out by size instead of a smeared synthetic bold.
+            self.family = self.bold_family = self.display_family = str(GAME_FONT)
+            self.synthetic_bold = False
+            return
+        self.synthetic_bold = True
         name = next((name for name in ("microsoftjhenghei", "pingfangtc", "notosanscjk", "arial")
                      if pg.font.match_font(name)), None)
         self.family = name and pg.font.match_font(name)
@@ -135,7 +148,7 @@ class View(Pen):
 
     def label_font(self, value, size, bold):
         family = self.display_family if bold and value.isascii() else self.family
-        synthetic = bold
+        synthetic = bold and self.synthetic_bold
         if bold and not value.isascii() and self.bold_family not in (None, self.family):
             family, synthetic = self.bold_family, False
         return self.font(family, max(1, round(size * self.k)), synthetic)

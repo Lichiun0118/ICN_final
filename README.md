@@ -27,6 +27,8 @@ python -m venv .venv
 
 `LastZone.exe --self-test`（或 `python -m client.main --self-test`）會自動開房、加入、送出一則聊天並等 Server 回傳，成功時結束碼為 0，用來確認打包結果可用。
 
+介面字體是隨遊戲附上的 [jf open 粉圓](https://github.com/justfont/open-huninn-font)（SIL OFL 1.1，授權見 `assets/fonts/jf-openhuninn-LICENSE.txt`），每台電腦顯示都相同，打包的 exe 也已內含。
+
 ## 啟動一場遊戲
 
 ### 在遊戲裡開房間（不必另開 Server）

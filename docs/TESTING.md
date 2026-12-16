@@ -63,7 +63,7 @@ python -m tools.benchmark --players 8 --seconds 12 --delay 100 --loss 10 --reord
 
 `.github/workflows/tests.yml` 在每次 push、Pull Request 或手動觸發時執行。矩陣為 Ubuntu 與 Windows、Python 3.11 與 3.13，各自安裝 `requirements.txt`、跑完整測試，再以 8 人、100 ms 延遲、10% 丟包與亂序跑一次 6 秒的實際 UDP 壓測。Pygame 以 SDL dummy 驅動執行，不需要螢幕。壓測 CSV 會上傳為 Actions artifact，可在該次執行的頁面下載。
 
-測試全部通過後，`Windows exe` 工作以 `requirements-build.txt` 的固定版 PyInstaller 打包 `LastZone.exe`，再實際執行 `LastZone.exe --self-test`（開房、透過真正的 UDP 加入並完成金鑰交換、送出聊天並收到 Server 回傳），結束碼為 0 才上傳 **LastZone-windows** artifact。
+測試全部通過後，`Windows exe` 工作以 `requirements-build.txt` 的固定版 PyInstaller 打包 `LastZone.exe`，再實際執行 `LastZone.exe --self-test`（確認內建字體載入、開房、透過真正的 UDP 加入並完成金鑰交換、送出聊天並收到 Server 回傳），結束碼為 0 才上傳 **LastZone-windows** artifact。
 
 ## 實機驗收
 
