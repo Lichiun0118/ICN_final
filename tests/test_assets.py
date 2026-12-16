@@ -22,7 +22,9 @@ class AssetTests(unittest.TestCase):
             replacement.write_bytes(b"swapped")
             with patch.object(sys, "frozen", True, create=True), \
                     patch.object(sys, "executable", str(exe)):
-                self.assertEqual(assets.asset("fonts", "jf-openhuninn-2.1.ttf"), replacement)
+                found = assets.asset("fonts", "jf-openhuninn-2.1.ttf")
+                # Same file; Windows may spell the temp folder as an 8.3 short name (RUNNER~1).
+                self.assertTrue(found.samefile(replacement))
                 # Anything the folder lacks still comes from the next place.
                 self.assertTrue(assets.asset("fonts", "jf-openhuninn-LICENSE.txt").is_file())
 
