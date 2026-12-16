@@ -4,6 +4,7 @@ from client.chat import ChatLog
 from client.interpolation import Interpolation
 from client.prediction import Prediction
 from client.udp_client import UDPClient
+from network.history import NetworkHistory
 from network.latency import Latency
 from network.statistics import SnapshotStats
 from shared import config as C
@@ -24,6 +25,7 @@ class GameClient(UDPClient):
         self.predict, self.interp = predict, interp
         self.interpolation = self.new_interpolation()
         self.latency = Latency()
+        self.history = NetworkHistory()
         self.notes = deque(maxlen=32)
         self.chat = ChatLog()
         self.next_ping = self.next_input = 0.0
@@ -156,6 +158,8 @@ class GameClient(UDPClient):
 
     def update(self, now):
         self.chat.flush(now)
+        if self.status == "connected":
+            self.history.sample(now, self, self.phase == PLAYING and self.state is not None)
         if self.status == "connected" and self.leaving is None:
             if now >= self.next_ping:
                 self.send(self.authenticated("PING", ping=self.latency.ping(now)), now)

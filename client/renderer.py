@@ -1,7 +1,7 @@
 import pygame as pg
 
 from client.i18n import tr
-from client.ui import chat, hud, lobby, main_menu, result_screen
+from client.ui import chat, graphs, hud, lobby, main_menu, result_screen
 from client.ui.theme import GOLD, LINE, MINT, MUTED, RED, TEXT, Pen, View, player_name
 from shared import config as C
 
@@ -104,6 +104,8 @@ class Renderer:
         v.canvas.blit(self.arena, v.p((25, 75)))
         Pen.rect(v, LINE, (24, 74, 1002, 702), 1)
         hud.draw(v, app, latest, now)
+        if app.overlay:
+            graphs.draw(v, app.client.history, now, (35, 85, 330, 270))
         chat.draw(v, app, now, (35, 547, 560, 220), overlay=True)
 
     def connection_lost(self, app):

@@ -14,6 +14,7 @@ python -m unittest discover -s tests -v
 | `test_connection.py` | 使用作業系統 UDP Socket，跑 2、4、8 個 Client 的完整對局。先測試本機能否接收 UDP；受限制時會顯示 Skip。 |
 | `test_prediction.py` | 逐 tick 比對預測與 Server 的移動、碰撞與衝刺，驗證重播未確認輸入、平滑校正與大幅校正時直接對齊。`test_network.py` 另在 100 ms 延遲、10% 丟包與亂序下確認預測停止後與權威位置一致。 |
 | `test_chat.py` | 聊天依編號交付：缺號時暫存後面的訊息、補上後依序顯示、逾期才跳過；文字規則；3 個 Client 在 100 ms 延遲、10% 丟包與亂序下看到完全相同的對話順序；洗版被頻率限制擋下；後加入者不會等加入前的訊息。 |
+| `test_history.py` | F3 曲線的資料：遺失率只算最近 2 秒（整局累計值會掩蓋變化），只保留 30 秒樣本，未開局時不記插值延遲。 |
 | `test_host.py` | 在背景執行緒開房，兩個 UDP Client 加入大廳；停止後確認 Client 收到關機通知且埠號釋出，並確認埠號被占用時開房失敗。 |
 | `test_settings.py` | 設定檔的讀寫、錯誤值回到預設、預設值循環，以及中文翻譯與 `{參數}` 是否與英文一致。 |
 | `test_ui.py` | 安裝 Pygame 後用 SDL dummy 以英文和中文畫各個畫面，並確認 Settings 的切換會儲存、開房規則會套用。額外使用可見視窗人工驗收操作手感、排版與選單。 |
@@ -77,7 +78,7 @@ python -m tools.benchmark --players 8 --seconds 12 --delay 100 --loss 10 --reord
 | --- | --- |
 | 0:00–1:30 | 啟動 Server、兩或三個 Client，示範 UDP Join、房主與 Ready。 |
 | 1:30–4:00 | 開啟 45 秒對局，依序展示同步位置、平滑縮圈、扣血、衝刺、淘汰或結算。 |
-| 4:00–6:30 | 開 F3，比較正常 Client 和模擬 100 ms、10% 丟包、亂序的另一個 Client。 |
+| 4:00–6:30 | 開 F3，比較正常 Client 和模擬 100 ms、10% 丟包、亂序的另一個 Client。曲線圖上可直接看到網路變差時 RTT 跳升、快照遺失出現，插值延遲在數秒內自動拉長。 |
 | 6:30–8:30 | 展示可靠事件重送、Socket 壓測結果與 CSV 欄位。 |
 | 8:30–10:00 | 現場改一項參數，重開 Server 或使用新參數重跑對局。 |
 

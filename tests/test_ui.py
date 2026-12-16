@@ -74,6 +74,10 @@ class ScreenTest(unittest.TestCase):
             game.focus = "chat"  # typing in a match stops movement keys and shows the field
             game.renderer.draw(game, 1)
             game.focus = None
+            game.client.history.sample(1, game.client, True)
+            game.client.history.sample(2, game.client, True)
+            game.overlay = True  # F3: numbers and live graphs
+            game.renderer.draw(game, 2)
             game.client.adopt(3, RESULTS)
             game.client.result = {"winners": [1], "ranks": [[1, 1, 42100, 60], [2, 2, 42000, 0]]}
             game.page = "results"
