@@ -1,9 +1,8 @@
 from dataclasses import dataclass
-from pathlib import Path
-import sys
 
 import pygame as pg
 
+from client.assets import asset
 from shared import config as C
 
 BG = (13, 19, 23)
@@ -27,9 +26,7 @@ class Hit:
 
 QUALITIES = ("low", "medium", "high")
 # jf open huninn (SIL OFL 1.1), shipped with the game so every computer shows the same text.
-# A packaged .exe unpacks its data under sys._MEIPASS.
-ASSETS = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parents[2])) / "assets"
-GAME_FONT = ASSETS / "fonts" / "jf-openhuninn-2.1.ttf"
+GAME_FONT = asset("fonts", "jf-openhuninn-2.1.ttf")
 
 
 def render_scale(quality, window):
@@ -81,7 +78,7 @@ class View(Pen):
         self.fonts = {}
         self.smooth = True
         self.resize(1.0)
-        if GAME_FONT.is_file():
+        if GAME_FONT is not None:
             # One rounded face for everything. It has a single weight and is already sturdy,
             # so headings stand out by size instead of a smeared synthetic bold.
             self.family = self.bold_family = self.display_family = str(GAME_FONT)

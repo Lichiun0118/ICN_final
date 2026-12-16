@@ -15,6 +15,7 @@ python -m unittest discover -s tests -v
 | `test_prediction.py` | 逐 tick 比對預測與 Server 的移動、碰撞、衝刺與撞退（雙方在 3 tick 延遲下重播結果與 Server 一致），驗證重播未確認輸入、平滑校正與大幅校正時直接對齊。`test_network.py` 另在 100 ms 延遲、10% 丟包與亂序下確認預測停止後與權威位置一致。 |
 | `test_chat.py` | 聊天依編號交付：缺號時暫存後面的訊息、補上後依序顯示、逾期才跳過；文字規則；3 個 Client 在 100 ms 延遲、10% 丟包與亂序下看到完全相同的對話順序；洗版被頻率限制擋下；後加入者不會等加入前的訊息。 |
 | `test_history.py` | F3 曲線的資料：遺失率只算最近 2 秒（整局累計值會掩蓋變化），只保留 30 秒樣本，未開局時不記插值延遲。 |
+| `test_assets.py` | 資源搜尋順序：exe 旁的 `assets` 資料夾優先，其次是單檔 exe 內含與原始碼目錄；資料夾缺的檔案會往下一處找。 |
 | `test_host.py` | 在背景執行緒開房，兩個 UDP Client 加入大廳；停止後確認 Client 收到關機通知且埠號釋出，並確認埠號被占用時開房失敗。另跑一次 `--self-test` 流程，並確認它不會動到使用者的設定路徑。 |
 | `test_settings.py` | 設定檔的讀寫、錯誤值回到預設、預設值循環，以及中文翻譯與 `{參數}` 是否與英文一致。 |
 | `test_ui.py` | 安裝 Pygame 後用 SDL dummy 以英文和中文畫各個畫面，並確認 Settings 的切換會儲存、開房規則會套用。額外使用可見視窗人工驗收操作手感、排版與選單。 |
@@ -63,7 +64,7 @@ python -m tools.benchmark --players 8 --seconds 12 --delay 100 --loss 10 --reord
 
 `.github/workflows/tests.yml` 在每次 push、Pull Request 或手動觸發時執行。矩陣為 Ubuntu 與 Windows、Python 3.11 與 3.13，各自安裝 `requirements.txt`、跑完整測試，再以 8 人、100 ms 延遲、10% 丟包與亂序跑一次 6 秒的實際 UDP 壓測。Pygame 以 SDL dummy 驅動執行，不需要螢幕。壓測 CSV 會上傳為 Actions artifact，可在該次執行的頁面下載。
 
-測試全部通過後，`Windows exe` 工作以 `requirements-build.txt` 的固定版 PyInstaller 打包 `LastZone.exe`，再實際執行 `LastZone.exe --self-test`（確認內建字體載入、開房、透過真正的 UDP 加入並完成金鑰交換、送出聊天並收到 Server 回傳），結束碼為 0 才上傳 **LastZone-windows** artifact。
+測試全部通過後，`Windows exe` 工作以 `requirements-build.txt` 的固定版 PyInstaller 打包資料夾版（`LastZone.exe` 與 `assets`），再實際執行 `LastZone.exe --self-test`（確認內建字體載入、開房、透過真正的 UDP 加入並完成金鑰交換、送出聊天並收到 Server 回傳），結束碼為 0 才上傳 **LastZone-windows** artifact。
 
 ## 實機驗收
 

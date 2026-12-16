@@ -72,18 +72,18 @@ jobs:
       - name: Install dependencies
         run: python -m pip install -r requirements-build.txt
 
-      - name: Build LastZone.exe
+      - name: Build LastZone.exe with an assets folder
         run: python -m tools.build_exe
 
-      - name: Self-test the packaged exe (host, join, chat)
+      - name: Self-test the packaged exe (font from assets, host, join, chat)
         shell: pwsh
         run: |
-          $run = Start-Process -FilePath dist\LastZone.exe -ArgumentList --self-test -Wait -PassThru
+          $run = Start-Process -FilePath dist\LastZone\LastZone.exe -ArgumentList --self-test -Wait -PassThru
           "Exit code $($run.ExitCode)"
           exit $run.ExitCode
 
       - uses: actions/upload-artifact@v7
         with:
           name: LastZone-windows
-          path: dist/LastZone.exe
+          path: dist/LastZone/
           if-no-files-found: error

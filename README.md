@@ -16,16 +16,26 @@ python -m venv .venv
 
 若目前終端機已啟用虛擬環境，也可以執行 `pip install -r requirements.txt`。macOS 和 Linux 的虛擬環境直譯器位於 `.venv/bin/python`。
 
-### 打包成單一 exe（不用安裝 Python）
+### 打包成 exe（不用安裝 Python）
 
 ```powershell
 .\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
-.\.venv\Scripts\python.exe -m tools.build_exe
+.\.venv\Scripts\python.exe -m tools.build_exe            # exe + 獨立的 assets 資料夾
+.\.venv\Scripts\python.exe -m tools.build_exe --single   # 全部包進單一 exe
 ```
 
-產生 `dist\LastZone.exe`（約 15 MB）。同學只要這一個檔案，雙擊即可開房或加入，不需要 Python 或任何套件；設定與重連資料存在 `%LOCALAPPDATA%\LastZone`。第一次開房時 Windows 防火牆會詢問 `LastZone.exe`，請允許私人網路。GitHub Actions 每次也會打包一份，在該次執行頁面的 **LastZone-windows** artifact 下載。
+預設產生 `dist\LastZone\` 資料夾：
 
-`LastZone.exe --self-test`（或 `python -m client.main --self-test`）會自動開房、加入、送出一則聊天並等 Server 回傳，成功時結束碼為 0，用來確認打包結果可用。
+```text
+LastZone\
+├─ LastZone.exe   遊戲本體與 Python 執行環境（約 15 MB）
+├─ assets\        字體與授權等資源，可直接替換，不必重新打包
+└─ README.txt     給玩家的簡短說明
+```
+
+把整個資料夾（或壓縮檔）給同學即可，`assets` 要和 exe 放在一起；少了它遊戲仍可執行，但會改用系統字體。若想只傳一個檔案，用 `--single` 產生把資源包在裡面的 `dist\LastZone.exe`（約 18 MB）。設定與重連資料存在 `%LOCALAPPDATA%\LastZone`。第一次開房時 Windows 防火牆會詢問 `LastZone.exe`，請允許私人網路。GitHub Actions 每次也會打包資料夾版，在該次執行頁面的 **LastZone-windows** artifact 下載。
+
+`LastZone.exe --self-test`（或 `python -m client.main --self-test`）會確認字體載入、自動開房、加入、送出一則聊天並等 Server 回傳，成功時結束碼為 0（找不到字體為 2），用來確認打包結果可用。
 
 介面字體是隨遊戲附上的 [jf open 粉圓](https://github.com/justfont/open-huninn-font)（SIL OFL 1.1，授權見 `assets/fonts/jf-openhuninn-LICENSE.txt`），每台電腦顯示都相同，打包的 exe 也已內含。
 
