@@ -88,6 +88,8 @@ class Renderer:
             if pid in (c.id, app.spectating) or flags & 4:
                 highlight = GOLD if flags & 4 or pid == app.spectating else TEXT
                 pen.circle(highlight, (x, y), radius + 4, 2)
+            if flags & 8:  # knocked back by a dash
+                pen.circle(RED, (x, y), radius + 8, 2)
             name = self.name_font.render(player_name(c, pid), True, TEXT)
             k = self.k
             width = name.get_width() / k

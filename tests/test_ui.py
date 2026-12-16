@@ -65,7 +65,7 @@ class ScreenTest(unittest.TestCase):
             game.client.adopt(2, PLAYING)
             state = {"time": 0, "left": 150000, "stage": 0, "next": 20000,
                      "zone": [500, 350, 300],
-                     "p": [[1, 500, 450, 100, 100, 3], [2, 265, 255, 96, 100, 3]],
+                     "p": [[1, 500, 450, 100, 100, 3], [2, 265, 255, 96, 100, 11]],  # Bob knocked back
                      "i": [[1, 0, 460, 440], [2, 1, 480, 460]], "rates": [200, 100]}
             game.client.state = state
             game.client.interpolation.push(state, 1)

@@ -28,7 +28,7 @@
 | `START_REQUEST` | C → S | Auth、`eid, epoch`。驗證大廳、房主、至少 2 人且所有成員在線並 Ready。 |
 | `MATCH_START` | S → C | `eid, epoch, duration, speed`。`duration` 為總回合毫秒。`speed` 為本局基本移動速度（px/s），1～1400 的整數或小數，Client 預測移動時使用。 |
 | `INPUT` | C → S | Auth、`epoch, seq, keys, dash, hist`。`hist` 最多 3 列，依序是 `seq-1`、`seq-2`、`seq-3` 當時送出的 `[keys,dash]`，讓遺失的 INPUT 能由下一筆原樣補回。`keys` 0～31，位元 W=1、S=2、A=4、D=8、Shift=16。`dash` 是 Shift 按下次數的累計序號。Client 每個 tick（預設 20 Hz）送一筆，`seq` 每筆加一。Server 把每筆當作一個 tick 的移動依序套用。 |
-| `STATE` | S → C | `epoch, tick, frame, time, left, zone, stage, next, p, ack, i, rates`。`time, left, next` 依序為回合已經過、回合剩餘、階段剩餘的毫秒。`p` 最多 8 列，每列 `[id,x,y,hp,stamina,flags]`。`ack` 最多 8 列，每列 `[id,seq]`，是 Server 最後套用到該玩家移動的 INPUT `seq`，本局尚未套用時為 0。HP、體力預設 0～100。`flags` 0～7，位元 1=存活、2=在線、4=加速中。`i` 最多 6 列，每列 `[item_id,kind,x,y]`，`kind` 0=補血、1=加速。`rates` 為 `[tick_hz×10,snapshot_hz×10]`。 |
+| `STATE` | S → C | `epoch, tick, frame, time, left, zone, stage, next, p, ack, i, rates`。`time, left, next` 依序為回合已經過、回合剩餘、階段剩餘的毫秒。`p` 最多 8 列，每列 `[id,x,y,hp,stamina,flags]`。`ack` 最多 8 列，每列 `[id,seq,dash_ms,push_x,push_y,push_ms]`：`seq` 是 Server 最後套用到該玩家移動的 INPUT `seq`（本局尚未套用時為 0），其後是當時衝刺剩餘毫秒、被撞退的速度（px/s，±550）與剩餘毫秒，供 Client 預測精確重播。HP、體力預設 0～100。`flags` 0～15，位元 1=存活、2=在線、4=加速中、8=被撞退中。`zone` 半徑 0～350，最後階段縮到 0。`i` 最多 6 列，每列 `[item_id,kind,x,y]`，`kind` 0=補血、1=加速。`rates` 為 `[tick_hz×10,snapshot_hz×10]`。 |
 | `ZONE_UPDATE` | S → C | `eid, epoch, stage, target, end`。`target` 是該階段的終點圓，`end` 是相對於開局的終點毫秒。Client 以 `STATE` 畫當前圓。 |
 | `PLAYER_ELIMINATED` | S → C | `eid, epoch, player, cause`。原因為 `zone`、`left` 或 `timeout`。 |
 | `MATCH_END` | S → C | `eid, epoch, winners, ranks`。最多 8 個勝者 ID 和 8 列排名。每列 `[id,rank,survived_ms,hp]`，`rank` 預設 1～8。 |
@@ -63,7 +63,7 @@ HELLO、READY、START_REQUEST、RETURN_LOBBY、LEAVE、CHAT 和伺服器的 WELC
 {"v":3,"t":"START_REQUEST","id":1,"eid":"dddddddddddddddddddddddd","epoch":0,"mac":"583764b7488fe1e8d96858883c4a3215"}
 {"v":3,"t":"MATCH_START","eid":"eeeeeeeeeeeeeeeeeeeeeeee","epoch":2,"duration":150000,"speed":200.0}
 {"v":3,"t":"INPUT","id":1,"epoch":2,"seq":21,"keys":9,"dash":0,"hist":[[9,0],[8,0],[8,0]],"mac":"9c81ae77cd697763089ae9e991ff447d"}
-{"v":3,"t":"STATE","epoch":2,"tick":40,"frame":21,"time":2000,"left":148000,"zone":[500,350,300],"stage":0,"next":18000,"p":[[1,606,291,100,100,3],[2,294,347,100,100,3]],"ack":[[1,38],[2,37]],"i":[[1,0,600,410]],"rates":[200,200]}
+{"v":3,"t":"STATE","epoch":2,"tick":40,"frame":21,"time":2000,"left":148000,"zone":[500,350,300],"stage":0,"next":18000,"p":[[1,606,291,100,100,3],[2,294,347,100,100,11]],"ack":[[1,38,140,0,0,0],[2,37,0,-550,0,150]],"i":[[1,0,600,410]],"rates":[200,200]}
 {"v":3,"t":"ZONE_UPDATE","eid":"ffffffffffffffffffffffff","epoch":2,"stage":1,"target":[480,380,230],"end":50000}
 {"v":3,"t":"PLAYER_ELIMINATED","eid":"0123456789abcdef01234567","epoch":2,"player":2,"cause":"zone"}
 {"v":3,"t":"MATCH_END","eid":"123456789abcdef012345678","epoch":3,"winners":[1],"ranks":[[1,1,51200,83],[2,2,51200,0]]}

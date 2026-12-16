@@ -21,9 +21,17 @@ def move(x, y, keys, distance):
     length = hypot(dx, dy)
     if not length:
         return x, y
+    return move_by(x, y, dx * distance / length, dy * distance / length)
+
+
+def move_by(x, y, dx, dy):
+    """Move by (dx, dy), sliding along obstacles and the map edge."""
+    distance = hypot(dx, dy)
+    if not distance:
+        return x, y
     # Small substeps prevent fast dashes from jumping through an obstacle.
     steps = max(1, int(distance / (C.PLAYER_RADIUS / 2)) + 1)
-    dx, dy = dx * distance / length / steps, dy * distance / length / steps
+    dx, dy = dx / steps, dy / steps
     radius = C.PLAYER_RADIUS
     for _ in range(steps):
         nx = max(radius, min(C.MAP_WIDTH - radius, x + dx))

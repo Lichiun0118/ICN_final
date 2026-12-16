@@ -12,7 +12,7 @@ python -m unittest discover -s tests -v
 | `test_rules.py`、`test_items_and_dash.py` | 驗證碰撞、斜向正規化、縮圈、扣血、勝負、道具、衝刺與 Ready 權限。 |
 | `test_network.py` | 用記憶體傳遞真正的 JSON datagram，以固定種子驗證 Join/ACK、10% 丟包、100 ms 單向延遲、亂序、多人狀態、重開、重連與清除逾時名額。 |
 | `test_connection.py` | 使用作業系統 UDP Socket，跑 2、4、8 個 Client 的完整對局。先測試本機能否接收 UDP；受限制時會顯示 Skip。 |
-| `test_prediction.py` | 逐 tick 比對預測與 Server 的移動、碰撞與衝刺，驗證重播未確認輸入、平滑校正與大幅校正時直接對齊。`test_network.py` 另在 100 ms 延遲、10% 丟包與亂序下確認預測停止後與權威位置一致。 |
+| `test_prediction.py` | 逐 tick 比對預測與 Server 的移動、碰撞、衝刺與撞退（雙方在 3 tick 延遲下重播結果與 Server 一致），驗證重播未確認輸入、平滑校正與大幅校正時直接對齊。`test_network.py` 另在 100 ms 延遲、10% 丟包與亂序下確認預測停止後與權威位置一致。 |
 | `test_chat.py` | 聊天依編號交付：缺號時暫存後面的訊息、補上後依序顯示、逾期才跳過；文字規則；3 個 Client 在 100 ms 延遲、10% 丟包與亂序下看到完全相同的對話順序；洗版被頻率限制擋下；後加入者不會等加入前的訊息。 |
 | `test_history.py` | F3 曲線的資料：遺失率只算最近 2 秒（整局累計值會掩蓋變化），只保留 30 秒樣本，未開局時不記插值延遲。 |
 | `test_host.py` | 在背景執行緒開房，兩個 UDP Client 加入大廳；停止後確認 Client 收到關機通知且埠號釋出，並確認埠號被占用時開房失敗。 |

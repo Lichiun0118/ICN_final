@@ -39,6 +39,9 @@ class Player:
     input_primed: bool = False  # the queue has filled up to the reserve and is draining
     input_calm: int = 0  # ticks since the spare step was last needed
     dash_left: float = 0
+    push_x: int = 0  # knockback velocity, px/s
+    push_y: int = 0
+    push_left: float = 0
     boost_left: float = 0
 
     @property

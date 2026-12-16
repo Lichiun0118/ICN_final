@@ -21,6 +21,9 @@ class Body:
     y: float
     stamina: float
     dash_left: float = 0
+    push_x: int = 0
+    push_y: int = 0
+    push_left: float = 0
 
 
 @dataclass
@@ -51,15 +54,16 @@ class Prediction:
             advance_body(self.body, keys, dash, self.speed, self.boosted, TICK)
         self.history.append(Step(seq, keys, dash, None if self.body is None else replace(self.body)))
 
-    def reconcile(self, x, y, stamina, boosted, ack):
-        """Restart from the server's position after INPUT `ack` and replay newer inputs."""
+    def reconcile(self, x, y, stamina, boosted, ack, dash_left=0.0, push=(0, 0, 0.0)):
+        """Restart from the server's state after INPUT `ack` and replay newer inputs.
+
+        The server also sends the dash timer and any knockback in progress, so a dash cut
+        short by a hit, or a push from another player, replays exactly as the server runs it.
+        """
         self.boosted = boosted
-        applied = None
         while self.history and self.history[0].seq <= ack:
-            applied = self.history.popleft()
-        # STATE omits the dash timer, so take it from our own prediction of that tick.
-        dash_left = applied.body.dash_left if applied is not None and applied.body else 0
-        body = Body(x, y, stamina, dash_left)
+            self.history.popleft()
+        body = Body(x, y, stamina, dash_left, *push)
         for step in self.history:
             advance_body(body, step.keys, step.dash, self.speed, boosted, TICK)
             step.body = replace(body)

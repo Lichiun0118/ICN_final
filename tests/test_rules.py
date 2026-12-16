@@ -36,6 +36,17 @@ class RulesTests(unittest.TestCase):
         self.assertNotEqual(zone.current[:2], (500, 350))
         self.assertEqual(zone.current[2], 40)
 
+    def test_last_zone_closes_completely(self):
+        from random import Random
+        from server.zone_manager import Zone
+        zone = Zone(C.MATCH_DURATION, Random(4))
+        zone.update(C.ZONE_STAGES[-1][0] + 5)
+        self.assertAlmostEqual(zone.current[2], C.ZONE_STAGES[-2][2] / 2, places=6)
+        zone.update(C.MATCH_DURATION)
+        self.assertEqual(zone.packed()[2], 0)
+        cx, cy, _ = zone.current
+        self.assertFalse(zone.contains(cx + 1, cy))  # nowhere is safe at the end
+
     def test_damage_and_reentry_and_last_survivor(self):
         a, b = players()
         match = Match([a, b], C.Rules(), Random(3))

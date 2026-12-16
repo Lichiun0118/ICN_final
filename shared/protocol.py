@@ -85,11 +85,14 @@ stamina = integer(0, C.MAX_STAMINA)
 ms = integer(0, 3_600_000)
 x = integer(0, C.MAP_WIDTH)
 y = integer(0, C.MAP_HEIGHT)
-zone = row(x, y, integer(1, C.MAP_HEIGHT // 2))
+zone = row(x, y, integer(0, C.MAP_HEIGHT // 2))
 stage = integer(0, len(C.ZONE_STAGES) - 1)
 cause = choice("zone", "left", "timeout")
-player_row = row(pid, x, y, hp, stamina, integer(0, 7))
+player_row = row(pid, x, y, hp, stamina, integer(0, 15))
 item_row = row(seq, integer(0, 1), x, y)
+push = integer(-C.KNOCK_SPEED, C.KNOCK_SPEED)
+# [id, applied INPUT seq, dash ms left, knockback x px/s, y px/s, knockback ms left]
+ack_row = row(pid, seq, integer(0, 1000), push, push, integer(0, 1000))
 result_row = row(pid, integer(1, C.MAX_PLAYERS), ms, hp)
 
 # After WELCOME every client datagram carries an HMAC of its fields under the session key.
@@ -119,7 +122,7 @@ SERVER = {
     "MATCH_START": {"eid": ident, "epoch": seq, "duration": ms, "speed": number(1, 1400)},
     "STATE": {"epoch": seq, "tick": seq, "frame": seq, "time": ms, "left": ms,
               "zone": zone, "stage": stage, "next": ms,
-              "p": rows(player_row, C.MAX_PLAYERS), "ack": rows(row(pid, seq), C.MAX_PLAYERS),
+              "p": rows(player_row, C.MAX_PLAYERS), "ack": rows(ack_row, C.MAX_PLAYERS),
               "i": rows(item_row, C.ITEM_LIMIT),
               "rates": row(integer(0, 1000), integer(0, 1000))},
     "ZONE_UPDATE": {"eid": ident, "epoch": seq, "stage": stage, "target": zone, "end": ms},

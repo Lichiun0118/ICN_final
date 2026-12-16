@@ -59,7 +59,7 @@ Server 切換階段時選出新圓心，位移小於原半徑和新半徑之差�
 - 移動、碰撞、衝刺與體力回復集中在 `shared/movement.py`，Server 與 Client 執行同一段程式。速度由 `MATCH_START.speed` 提供。
 - Client 每個 tick 送出一筆 INPUT，同時用同一組按鍵推進預測位置，並把 `(seq, keys, dash)` 存進歷史（`client/prediction.py`）。
 - Server 也是一筆 INPUT 走一步，所以只要 INPUT 沒有遺失，Server 套用完第 N 筆後的位置，與 Client 預測的第 N 步完全相同，網路抖動不會造成誤差。
-- STATE 的 `ack` 告訴 Client Server 已套用到哪一筆 INPUT。Client 從快照中自己的權威位置與體力重新開始，重播 `seq` 較新的輸入，得到新的預測位置。快照不含衝刺剩餘時間，取自 Client 對同一 tick 的預測。
+- STATE 的 `ack` 告訴 Client Server 已套用到哪一筆 INPUT。Client 從快照中自己的權威位置、體力、衝刺剩餘時間與撞退狀態重新開始，重播 `seq` 較新的輸入，得到新的預測位置。
 - 新舊預測的差距不直接跳過去，而是記成畫面偏移，以 0.1 秒時間常數逐漸淡出（`PREDICTION_SMOOTHING`）。差距超過 80 px（`PREDICTION_SNAP`）時直接對齊。畫面在兩個預測 tick 之間做線性插值，使 60 FPS 下移動平順。
 - 加速道具與淘汰只由 Server 判定。Client 依快照的加速旗標調整預測速度，淘汰後停止預測並進入觀戰。F3 的 `Prediction` 一列顯示最近 50 次校正的平均距離。
 - Client 與 Server 的主迴圈以 `time.perf_counter()` 計時。Python 3.13 以前，Windows 上的 `time.monotonic()` 每 15.6 ms 才更新一次，在 60 FPS 下會讓部分畫格停住。
@@ -83,6 +83,12 @@ Server 切換階段時選出新圓心，位移小於原半徑和新半徑之差�
 4. **重連不洩漏 Token。** 恢復要求送 Token 的 SHA-256 代號（`resume`）與以 Token 為金鑰、對本次 DH 公開值算的 HMAC（`proof`）。證明綁定這次握手，在網路上重播舊的 HELLO 無法換到新的 session key。
 
 效果：只能**監聽**網路的人（例如同一 Wi-Fi 下抓包）拿不到 Token 或金鑰，因此無法冒充玩家、偽造輸入或把別人踢出房間；`tests/test_network.py` 驗證偽造與竄改的 INPUT 都會被忽略。限制：DH 沒有身分驗證，能在握手時**攔截並改寫**封包的中間人仍可分別與雙方建立金鑰；Server 送往 Client 的封包（STATE 等）未簽章，資料也未加密。完整防護需要預先分享的金鑰或憑證，超出課堂 LAN 遊戲的需求。
+
+### 玩家互動：衝刺撞退
+
+衝刺中的玩家碰到別人（兩圓距離 ≤ 2×半徑＋4 px），對方會沿兩人連線方向被推開 0.2 秒、共 110 px（`KNOCK_SPEED` 550 px/s × `KNOCK_DURATION`），撞人的一方衝刺立即結束，被撞的一方若正在衝刺也一併取消。撞退可以把人推出安全區，最後一圈會縮到半徑 0，所以結局一定比 HP。
+
+撞退本身由 Server 判定，但位移寫在共用的 `advance_body`（每一步先照按鍵移動，再套用剩餘的撞退速度，同樣會沿障礙物滑動）。STATE 的 `ack` 列帶上撞退速度與剩餘時間，被撞的玩家收到後從那一刻的權威狀態重播自己未確認的輸入，結果與 Server 完全一致（`test_prediction.py` 在 3 tick 延遲下逐步比對）。從被撞到 Client 得知，中間這段時間無法預先知道，所以畫面會出現一次校正；撞退距離超過 80 px 時直接對齊，看起來就是被撞飛。其他玩家畫面上，被撞者外圍會出現紅圈（`flags` 位元 8）。
 
 ### F3 即時曲線圖（`network/history.py`、`client/ui/graphs.py`）
 

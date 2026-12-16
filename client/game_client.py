@@ -111,11 +111,13 @@ class GameClient(UDPClient):
         if self.prediction is None:
             return
         own = next((p for p in state["p"] if p[0] == self.id), None)
-        ack = next((seq for pid, seq in state["ack"] if pid == self.id), None)
+        ack = next((row for row in state["ack"] if row[0] == self.id), None)
         if own is None or not own[5] & 1:
             self.prediction = None  # Eliminated players stop predicting and spectate.
         elif ack is not None:
-            self.prediction.reconcile(own[1], own[2], own[4], bool(own[5] & 4), ack)
+            _, seq, dash_ms, push_x, push_y, push_ms = ack
+            self.prediction.reconcile(own[1], own[2], own[4], bool(own[5] & 4), seq,
+                                      dash_ms / 1000, (push_x, push_y, push_ms / 1000))
 
     def predicted_position(self, now):
         if self.prediction is None or self.phase != PLAYING:

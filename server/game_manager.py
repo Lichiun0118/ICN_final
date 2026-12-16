@@ -67,6 +67,7 @@ class Match:
             player.input_reserve = player.input_calm = 0
             player.input_primed = False
             player.dash_left = player.boost_left = 0
+            player.push_x = player.push_y = player.push_left = 0
         for _ in range(min(3, C.ITEM_LIMIT)):
             self.items.spawn(self.zone)
         self.items.next_spawn = C.ITEM_INTERVAL
@@ -128,10 +129,34 @@ class Match:
         for player in self.players:
             if player.alive:
                 self.advance_player(player, 1 / C.TICK_RATE, now)
+        self.knockback()
         self.items.update(self.elapsed, self.players, self.zone)
         alive = sum(p.alive for p in self.players)
         if alive <= 1 or self.elapsed >= self.rules.duration:
             self.result = self.rank()
+
+    def knockback(self):
+        """A dashing player who reaches another pushes them away and stops dashing."""
+        bodies = [p for p in self.players if p.alive and p.connected]
+        reach = 2 * C.PLAYER_RADIUS + C.KNOCK_REACH
+        for dasher in bodies:
+            if dasher.dash_left <= 0:
+                continue
+            for target in bodies:
+                if target is dasher or target.push_left > 0:
+                    continue
+                dx, dy = target.x - dasher.x, target.y - dasher.y
+                distance = hypot(dx, dy)
+                if distance > reach:
+                    continue
+                if distance < 1e-6:
+                    dx, dy, distance = 1.0, 0.0, 1.0
+                target.push_x = round(dx / distance * C.KNOCK_SPEED)
+                target.push_y = round(dy / distance * C.KNOCK_SPEED)
+                target.push_left = C.KNOCK_DURATION
+                target.dash_left = 0
+                dasher.dash_left = 0
+                break
 
     def rank(self):
         cx, cy, _ = self.zone.current
