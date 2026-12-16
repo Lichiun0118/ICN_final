@@ -24,7 +24,7 @@ class Game:
                         max(C.MIN_WINDOW[1], min(C.VIEW_HEIGHT, desktop_height - 110)))
         self.window = pg.display.set_mode(initial_size, pg.RESIZABLE)
         self.renderer = Renderer()
-        self.clock = pg.time.Clock()
+        self.next_frame = 0.0
         self.fields = {"name": args.name or "", "host": args.host, "port": str(args.port)}
         self.page = "menu"
         self.focus = None
@@ -298,6 +298,19 @@ class Game:
         elif c.status == "connecting" and c.error:
             self.message = c.error
 
+    def pace(self):
+        """Wait for the next frame on a steady 1/FPS grid.
+
+        pygame's Clock.tick sleeps through SDL_Delay, which on Windows wakes on the
+        15.6 ms system timer: about three in four frames took 31 ms, so other players
+        moved 3 px one frame and 6 px the next. time.sleep is high resolution on Windows
+        since Python 3.11.
+        """
+        now = time.perf_counter()
+        self.next_frame = max(self.next_frame + 1 / C.FPS, now - 1 / C.FPS)
+        if self.next_frame > now:
+            time.sleep(self.next_frame - now)
+
     def run(self):
         try:
             self.open_csv()
@@ -308,7 +321,7 @@ class Game:
                 self.update(now)
                 if self.running:
                     self.renderer.draw(self, now)
-                self.clock.tick(C.FPS)
+                self.pace()
         finally:
             self.drop_client()
             self.stop_hosting()
