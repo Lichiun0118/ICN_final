@@ -99,7 +99,7 @@ class GameServer(UDPServer):
             else:
                 self.return_requested = True
         elif kind == "INPUT" and self.phase == PLAYING and p.alive:
-            queue_input(p, msg["seq"], msg["keys"], msg["dash"])
+            queue_input(p, msg["seq"], msg["keys"], msg["dash"], msg["hist"])
 
     def broadcast(self, message):
         for p in self.players.members.values():

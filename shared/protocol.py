@@ -4,7 +4,7 @@ import re
 
 from shared import config as C
 
-VERSION = 2
+VERSION = 3
 CLIENT_EVENTS = {"HELLO", "READY", "START_REQUEST", "LEAVE", "RETURN_LOBBY"}
 SERVER_EVENTS = {"WELCOME", "MATCH_START", "ZONE_UPDATE", "PLAYER_ELIMINATED",
                  "MATCH_END", "SHUTDOWN"}
@@ -88,7 +88,8 @@ CLIENT = {
     "READY": {**AUTH, "eid": ident, "epoch": seq, "rev": seq, "ready": boolean},
     "START_REQUEST": {**AUTH, "eid": ident, "epoch": seq},
     "RETURN_LOBBY": {**AUTH, "eid": ident, "epoch": seq},
-    "INPUT": {**AUTH, "epoch": seq, "seq": seq, "keys": integer(0, 31), "dash": seq},
+    "INPUT": {**AUTH, "epoch": seq, "seq": seq, "keys": integer(0, 31), "dash": seq,
+              "hist": rows(row(integer(0, 31), seq), C.INPUT_REDUNDANCY)},
     "PING": {**AUTH, "ping": seq},
     "HEARTBEAT": AUTH,
     "LEAVE": {**AUTH, "eid": ident},

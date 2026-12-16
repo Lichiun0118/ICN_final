@@ -17,8 +17,11 @@ class ProtocolTests(unittest.TestCase):
                      b"[" * 1100 + b"]", b"x" * 1201):
             with self.subTest(data=data[:25]), self.assertRaises(PacketError):
                 decode(data, CLIENT)
-        inputs = packet("INPUT", id=1, token="a" * 24, epoch=2, seq=1, keys=8, dash=0)
-        for field, value in (("keys", True), ("keys", 32), ("seq", -1), ("x", 900), ("hp", 99)):
+        inputs = packet("INPUT", id=1, token="a" * 24, epoch=2, seq=1, keys=8, dash=0,
+                        hist=[[8, 0], [0, 0]])
+        decode(encode(inputs), CLIENT)
+        for field, value in (("keys", True), ("keys", 32), ("seq", -1), ("x", 900), ("hp", 99),
+                             ("hist", [[8, 0]] * 4), ("hist", [[32, 0]]), ("hist", [[8]])):
             with self.subTest(field=field), self.assertRaises(PacketError):
                 decode(encode({**inputs, field: value}), CLIENT)
 

@@ -9,20 +9,30 @@ from shared.geometry import clear
 from shared.movement import advance_body
 
 
-def queue_input(player, seq, keys, dash_seq):
-    """Queue one INPUT as one movement tick. Seqs lost on the way repeat the newest keys."""
+def queue_input(player, seq, keys, dash_seq, history=()):
+    """Queue one INPUT as one movement tick.
+
+    history holds [keys, dash] of seq-1, seq-2, ... as the client sent them, so INPUTs lost
+    on the way are replayed exactly. Older gaps repeat the newest keys as a best guess.
+    """
     if seq <= player.input_seq:
         return
-    dash = dash_seq > player.dash_seq
-    if dash:
-        player.dash_seq = dash_seq
+    known = {seq - 1 - index: entry for index, entry in enumerate(history)}
+
+    def step(number, step_keys, step_dash):
+        dash = step_dash > player.dash_seq
+        if dash:
+            player.dash_seq = step_dash
+        player.steps.append((number, step_keys, dash))
+
     if player.input_seq >= 0:
-        for missing in range(max(player.input_seq + 1, seq - C.INPUT_GAP_FILL), seq):
-            # A dash first seen after a gap was most likely pressed in the earliest lost INPUT.
-            player.steps.append((missing, keys, dash))
-            dash = False
+        reach = max(C.INPUT_GAP_FILL, len(history))
+        for missing in range(max(player.input_seq + 1, seq - reach), seq):
+            # A guessed step takes the newest dash too: a dash first seen after a gap was
+            # most likely pressed in the earliest lost INPUT.
+            step(missing, *known.get(missing, (keys, dash_seq)))
     player.input_seq, player.keys = seq, keys
-    player.steps.append((seq, keys, dash))
+    step(seq, keys, dash_seq)
     while len(player.steps) > C.INPUT_QUEUE:
         player.steps.popleft()
 

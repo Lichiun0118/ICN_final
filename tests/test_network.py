@@ -133,7 +133,7 @@ class WireTests(unittest.TestCase):
         self.assertEqual(self.server.phase, COUNTDOWN)
         self.pump(5, lambda: host.phase == PLAYING and host.state is not None)
         player = self.server.players.members[host.id]
-        auth = dict(epoch=host.epoch, seq=9999, keys=RIGHT, dash=0)
+        auth = dict(epoch=host.epoch, seq=9999, keys=RIGHT, dash=0, hist=[])
         forged = host.authenticated("INPUT", **auth)
         forged["token"] = "0" * 24
         host.socket.sendto(encode(forged), self.server.address)

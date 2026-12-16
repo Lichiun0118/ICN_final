@@ -26,6 +26,7 @@ class GameClient(UDPClient):
         self.notes = deque(maxlen=32)
         self.next_ping = self.next_input = 0.0
         self.input_seq = self.dash_seq = self.ready_rev = 0
+        self.sent_inputs = deque(maxlen=C.INPUT_REDUNDANCY)  # newest first, for INPUT.hist
         self.keys = 0
         self.duration = 0
         self.zone_target = None
@@ -52,6 +53,7 @@ class GameClient(UDPClient):
                 self.zone_target = None
                 self.prediction = None
                 self.next_input = 0.0
+                self.sent_inputs.clear()
                 self.interpolation = self.new_interpolation()
                 self.stats.snapshots = SnapshotStats()
                 self.notes.clear()
@@ -155,7 +157,9 @@ class GameClient(UDPClient):
                 while now >= self.next_input:
                     self.input_seq += 1
                     self.send(self.authenticated("INPUT", epoch=self.epoch, seq=self.input_seq,
-                                                 keys=self.keys, dash=self.dash_seq), now)
+                                                 keys=self.keys, dash=self.dash_seq,
+                                                 hist=list(self.sent_inputs)), now)
+                    self.sent_inputs.appendleft([self.keys, self.dash_seq])
                     if self.prediction is not None:
                         self.prediction.step(self.input_seq, self.keys, self.dash_seq)
                     self.next_input += 1 / C.TICK_RATE

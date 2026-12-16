@@ -38,6 +38,7 @@ SESSION_SAVE_INTERVAL = 2.0
 INPUT_BURST = 4  # most queued inputs one server tick may catch up on
 INPUT_QUEUE = 8  # older queued inputs beyond this are dropped
 INPUT_GAP_FILL = 2  # missing seqs repeated with the newest keys after a lost INPUT
+INPUT_REDUNDANCY = 3  # earlier inputs repeated in each INPUT, so a lost one is recovered exactly
 INPUT_RESERVE_MAX = 1  # spare steps held for a player whose inputs miss ticks (+50 ms each)
 INPUT_RESERVE_DECAY = 200  # ticks (10 s) of the spare going unused before it is dropped
 RETRY_INTERVAL, RELIABLE_TIMEOUT = 0.25, 6.5

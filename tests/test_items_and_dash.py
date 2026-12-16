@@ -17,6 +17,17 @@ class ItemsAndDashTests(unittest.TestCase):
         self.match.items.active.clear()
         self.match.items.next_spawn = 1000
 
+    def test_lost_inputs_are_recovered_from_redundant_history(self):
+        from shared.models import LEFT, UP
+        queue_input(self.p, 1, RIGHT, 0)
+        # INPUT 2 (UP with a dash) and 3 (LEFT) were lost; 4 repeats them in its history.
+        queue_input(self.p, 4, RIGHT, 1, [[LEFT, 1], [UP, 1], [RIGHT, 0]])
+        self.assertEqual(list(self.p.steps), [(1, RIGHT, False), (2, UP, True), (3, LEFT, False),
+                                              (4, RIGHT, False)])
+        # Without history, a gap still repeats the newest keys (at most INPUT_GAP_FILL steps).
+        queue_input(self.p, 7, UP, 1)
+        self.assertEqual(list(self.p.steps)[-3:], [(5, UP, False), (6, UP, False), (7, UP, False)])
+
     def test_items_spawn_clear_of_obstacles_and_prefer_zone(self):
         for _ in range(C.ITEM_LIMIT):
             self.match.items.spawn(self.match.zone)
