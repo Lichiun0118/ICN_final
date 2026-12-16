@@ -69,6 +69,7 @@ Windows 也能使用 `run_server.bat`、`run_client.bat`。若專案內有 `.ven
 - Windows 防火牆如有提示，允許 Python 經私人網路接收連線。若需手動設定入站規則，使用 **UDP** 及 Server 的埠號。使用自訂埠時，Server 與 Client 的埠號要相符。
 - 跨網際網路可能需要路由器 UDP Port Forwarding 或其他網路設定。校園 Wi-Fi 的用戶端隔離、雙層 NAT 或 CGNAT 都可能讓傳輸無法直接抵達。
 - 按 **Disconnect** 會嘗試通知伺服器並釋出名額。連線中斷時，伺服器預設 4 秒後標記離線，再保留 20 秒。原視窗可按 **Reconnect**。若 Client 突然關閉，重開後使用相同名稱、位址與埠號，程式會嘗試用本機暫存的 Token 恢復該局。對局在這段時間仍持續。
+- 大廳、對局與結算畫面都可以按 **Enter** 聊天，再按 Enter 送出、Esc 取消。對局中打字時角色會停下；訊息在場地左下角顯示 10 秒。
 - Server 以 **Ctrl+C** 停止，並嘗試通知在線的 Client。客戶端也會透過收包逾時偵測異常中斷。
 
 ## 課堂 Demo

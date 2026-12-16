@@ -119,8 +119,8 @@ ZH = {
     "eliminated": "遭淘汰",
     "left the match": "離開對局",
     "timed out": "連線逾時",
-    "WASD   Move     ·     Shift   Dash     ·     F3   Network stats":
-        "WASD   移動     ·     Shift   衝刺     ·     F3   網路統計",
+    "WASD   Move     ·     Shift   Dash     ·     Enter   Chat     ·     F3   Network stats":
+        "WASD   移動     ·     Shift   衝刺     ·     Enter   聊天     ·     F3   網路統計",
     "Synchronizing with the server…": "與伺服器同步中…",
     "Connection Interrupted": "連線中斷",
     "Reconnect": "重新連線",
@@ -148,6 +148,10 @@ ZH = {
     "At least two players are required.": "至少需要兩位玩家。",
     "All players must be connected and ready.": "所有玩家都必須在線並準備好。",
     "Configured obstacles block all starting positions.": "障礙物擋住了所有出生點。",
+    "CHAT": "聊天",
+    "Press Enter to chat": "按 Enter 聊天",
+    "Enter   Send     ·     Esc   Cancel": "Enter   送出     ·     Esc   取消",
+    "You are sending messages too fast.": "訊息送太快了，請稍等。",
 }
 
 

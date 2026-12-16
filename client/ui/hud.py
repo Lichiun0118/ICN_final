@@ -61,4 +61,5 @@ def draw(v, app, state, now):
         reason = tr({"zone": "eliminated", "left": "left the match", "timeout": "timed out"}[cause])
         v.label(f"{player_name(c, pid)} {reason}", x, 605 + index * 23, 15, RED, width=205)
     v.button("disconnect", tr("Disconnect"), (1070, 707, 205, 42))
-    v.label(tr("WASD   Move     ·     Shift   Dash     ·     F3   Network stats"), 25, 789, 16, MUTED)
+    v.label(tr("WASD   Move     ·     Shift   Dash     ·     Enter   Chat     ·     F3   Network stats"),
+            25, 789, 16, MUTED)

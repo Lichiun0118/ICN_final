@@ -84,7 +84,8 @@ class UDPServer:
         eid = player.reliable.queue("WELCOME", now, id=player.id, dh=public,
                                     seal=crypto.seal(player.key, player.token),
                                     reply=msg["eid"], input_seq=max(0, player.input_seq),
-                                    dash=player.dash_seq, ready_rev=max(0, player.ready_rev))
+                                    dash=player.dash_seq, ready_rev=max(0, player.ready_rev),
+                                    chat=self.chat_seq)
         welcome = player.reliable.pending[eid].message
         self.hello_cache[key] = player, welcome, now + C.RELIABLE_TIMEOUT * 3
         self.send(packet("ACK", ack=msg["eid"]), address)

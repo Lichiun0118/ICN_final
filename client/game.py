@@ -52,6 +52,7 @@ class Game:
                        "port": str(self.settings["port"])}
         self.page = "menu"
         self.focus = None
+        self.chat_text = ""
         self.message = ""
         self.client = None
         self.hosted = None
@@ -132,6 +133,9 @@ class Game:
             self.fields[active] = self.fields[active][:C.MAX_NAME]
         elif active == "port":
             self.fields[active] = (self.fields[active] + "".join(ch for ch in text if ch in "0123456789"))[:5]
+        elif active == "chat":
+            typed = self.chat_text + "".join(ch for ch in text if ch.isprintable())
+            self.chat_text = typed[:C.CHAT_MAX]
         elif active == "host":
             self.fields[active] = (self.fields[active] + "".join(
                 ch for ch in text if ch.isascii() and (ch.isalnum() or ch in ".-")))[:253]
@@ -278,7 +282,12 @@ class Game:
             self.keydown(event.key, now)
 
     def keydown(self, key, now):
-        if key == pg.K_F3:
+        if self.focus == "chat":
+            self.chat_key(key, now)
+        elif key == pg.K_RETURN and self.chat_ready:
+            self.chat_text = ""
+            self.change_focus("chat")
+        elif key == pg.K_F3:
             self.overlay = not self.overlay
         elif key == pg.K_F11:
             self.change_setting("fullscreen")
@@ -304,11 +313,32 @@ class Game:
             elif key in (pg.K_q, pg.K_e):
                 self.spectate(-1 if key == pg.K_q else 1)
 
+    @property
+    def chat_ready(self):
+        c = self.client
+        return (c is not None and c.status == "connected" and not c.leaving
+                and self.page in ("lobby", "match", "results"))
+
+    def chat_key(self, key, now):
+        if key == pg.K_RETURN:
+            if self.chat_text.strip() and self.chat_ready:
+                self.client.say(self.chat_text, now)
+            self.chat_text = ""
+            self.change_focus()
+        elif key == pg.K_ESCAPE:
+            self.chat_text = ""
+            self.change_focus()
+        elif key == pg.K_BACKSPACE:
+            self.chat_text = self.chat_text[:-1]
+
     def update(self, now):
         c = self.client
         if c is None:
             return
-        c.keys_changed(movement() if self.page == "match" else 0)
+        if self.focus == "chat" and not self.chat_ready:
+            self.change_focus()
+        typing = self.focus == "chat"
+        c.keys_changed(movement() if self.page == "match" and not typing else 0)
         c.update(now)
         if c.status == "connected":
             if self.resume_store and not c.leaving and now >= self.next_save:

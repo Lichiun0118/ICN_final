@@ -6,9 +6,9 @@ from shared import config as C
 from shared.crypto import TAG_HEX, valid_public
 
 VERSION = 3
-CLIENT_EVENTS = {"HELLO", "READY", "START_REQUEST", "LEAVE", "RETURN_LOBBY"}
+CLIENT_EVENTS = {"HELLO", "READY", "START_REQUEST", "LEAVE", "RETURN_LOBBY", "CHAT"}
 SERVER_EVENTS = {"WELCOME", "MATCH_START", "ZONE_UPDATE", "PLAYER_ELIMINATED",
-                 "MATCH_END", "SHUTDOWN"}
+                 "MATCH_END", "SHUTDOWN", "CHAT"}
 
 LOBBY, COUNTDOWN, PLAYING, RESULTS = range(4)
 RECONNECT_EXPIRED = "Reconnect window expired or session was closed."
@@ -57,6 +57,12 @@ def name(value):
             and not any(0xD800 <= ord(char) <= 0xDFFF for char in value))
 
 
+def chat_text(value):
+    return (type(value) is str and 1 <= len(value) <= C.CHAT_MAX and value == value.strip()
+            and value.isprintable() and not any(0xD800 <= ord(char) <= 0xDFFF for char in value)
+            and len(value.encode("utf-8")) <= C.CHAT_MAX * 3)
+
+
 def ident(value):
     return type(value) is str and re.fullmatch("[0-9a-f]{24}", value) is not None
 
@@ -100,10 +106,11 @@ CLIENT = {
     "PING": {**AUTH, "ping": seq},
     "HEARTBEAT": AUTH,
     "LEAVE": {**AUTH, "eid": ident},
+    "CHAT": {**AUTH, "eid": ident, "text": chat_text},
 }
 SERVER = {
     "WELCOME": {"id": pid, "eid": ident, "reply": ident, "input_seq": seq,
-                "dash": seq, "ready_rev": seq, "dh": valid_public, "seal": ident},
+                "dash": seq, "ready_rev": seq, "chat": seq, "dh": valid_public, "seal": ident},
     "ACK": {"ack": ident},
     "LOBBY_STATE": {"sync": seq, "epoch": seq, "phase": phase, "count": ms,
                     "max": integer(C.MIN_PLAYERS, C.MAX_PLAYERS),
@@ -122,6 +129,7 @@ SERVER = {
     "PONG": {"ping": seq},
     "ERROR": {"reply": nullable(ident), "message": message_text},
     "SHUTDOWN": {"eid": ident},
+    "CHAT": {"eid": ident, "n": seq, "from": pid, "name": name, "text": chat_text},
 }
 
 

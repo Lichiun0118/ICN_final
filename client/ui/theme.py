@@ -133,12 +133,19 @@ class View(Pen):
             self.fonts[key] = font
         return self.fonts[key]
 
-    def label(self, value, x, y, size=22, color=TEXT, *, bold=False, align="topleft", width=None):
+    def label_font(self, value, size, bold):
         family = self.display_family if bold and value.isascii() else self.family
         synthetic = bold
         if bold and not value.isascii() and self.bold_family not in (None, self.family):
             family, synthetic = self.bold_family, False
-        font = self.font(family, max(1, round(size * self.k)), synthetic)
+        return self.font(family, max(1, round(size * self.k)), synthetic)
+
+    def text_width(self, value, size=22, bold=False):
+        """Width of a label in layout units."""
+        return self.label_font(value, size, bold).size(value)[0] / self.k
+
+    def label(self, value, x, y, size=22, color=TEXT, *, bold=False, align="topleft", width=None):
+        font = self.label_font(value, size, bold)
         if width is not None and font.size(value)[0] > width * self.k:
             while value and font.size(value + "…")[0] > width * self.k:
                 value = value[:-1]
@@ -147,6 +154,7 @@ class View(Pen):
         bounds = graphic.get_rect()
         setattr(bounds, align, self.p((x, y)))
         self.surface.blit(graphic, bounds)
+        return bounds.width / self.k
 
     def button(self, action, title, box, *, primary=False, enabled=True):
         box = pg.Rect(box)

@@ -1,5 +1,6 @@
 from collections import deque
 
+from client.chat import ChatLog
 from client.interpolation import Interpolation
 from client.prediction import Prediction
 from client.udp_client import UDPClient
@@ -24,6 +25,7 @@ class GameClient(UDPClient):
         self.interpolation = self.new_interpolation()
         self.latency = Latency()
         self.notes = deque(maxlen=32)
+        self.chat = ChatLog()
         self.next_ping = self.next_input = 0.0
         self.input_seq = self.dash_seq = self.ready_rev = 0
         self.sent_inputs = deque(maxlen=C.INPUT_REDUNDANCY)  # newest first, for INPUT.hist
@@ -63,6 +65,7 @@ class GameClient(UDPClient):
         self.input_seq = max(self.input_seq, msg["input_seq"])
         self.dash_seq = max(self.dash_seq, msg["dash"])
         self.ready_rev = max(self.ready_rev, msg["ready_rev"])
+        self.chat.start(msg["chat"])
 
     def handle(self, msg, now):
         kind = msg["t"]
@@ -94,6 +97,8 @@ class GameClient(UDPClient):
             self.notes.append((now, msg["player"], msg["cause"]))
         elif kind == "MATCH_END" and self.adopt(msg["epoch"], RESULTS):
             self.result = msg
+        elif kind == "CHAT":
+            self.chat.receive(msg, now)
         elif kind == "PONG":
             self.latency.pong(msg["ping"], now)
         elif kind == "SHUTDOWN":
@@ -145,7 +150,12 @@ class GameClient(UDPClient):
     def rates(self):
         return self.state["rates"] if self.state is not None else [0, 0]
 
+    def say(self, text, now):
+        text = text.strip()[:C.CHAT_MAX].strip()
+        return self.control("CHAT", now, text=text) if text else None
+
     def update(self, now):
+        self.chat.flush(now)
         if self.status == "connected" and self.leaving is None:
             if now >= self.next_ping:
                 self.send(self.authenticated("PING", ping=self.latency.ping(now)), now)

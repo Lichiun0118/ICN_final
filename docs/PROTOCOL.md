@@ -22,7 +22,7 @@
 | 訊息 | 方向 | 驗證與用途 |
 | --- | --- | --- |
 | `HELLO` | C → S | `eid, name, resume, proof, dh`。`dh` 是 Client 這次握手的 DH 公開值（RFC 3526 group 14，2048 bit）。新連線的 `resume`、`proof` 是 `null`；重連時 `resume` 填 Token 的雜湊代號，`proof` 填以 Token 為金鑰對 `dh` 算的 HMAC，證明持有 Token 而不必送出它。 |
-| `WELCOME` | S → C | `eid, reply, id, dh, seal, input_seq, dash, ready_rev`。`dh` 是 Server 的 DH 公開值，雙方由此算出同一把 session key。`seal` 是以 session key 加密的 Token，Client 解開後留作重連憑證。`reply` 對應 HELLO 的 `eid`。序號用於續接輸入與 Ready。 |
+| `WELCOME` | S → C | `eid, reply, id, dh, seal, input_seq, dash, ready_rev, chat`。`chat` 是 Server 目前最後一則聊天的編號，Client 從下一則開始顯示。`dh` 是 Server 的 DH 公開值，雙方由此算出同一把 session key。`seal` 是以 session key 加密的 Token，Client 解開後留作重連憑證。`reply` 對應 HELLO 的 `eid`。序號用於續接輸入與 Ready。 |
 | `READY` | C → S | Auth、`eid, epoch, rev, ready`。`ready` 為 Boolean。同大廳採最大 `rev`。 |
 | `LOBBY_STATE` | S → C | `sync, epoch, phase, count, max, host, players`。`phase` 0=大廳、1=倒數、2=對局、3=結算。`count` 是剩餘倒數 ms。`max` 2～8。`players` 最多 8 列，每列 `[id,name,color,ready,connected]`，`color` 0～7，末兩欄為 Boolean。 |
 | `START_REQUEST` | C → S | Auth、`eid, epoch`。驗證大廳、房主、至少 2 人且所有成員在線並 Ready。 |
@@ -40,10 +40,14 @@
 | `ERROR` | S → C | `reply, message`。`reply` 可為 `null`。`message` 為 1～120 個可列印 ASCII 字元。 |
 | `RETURN_LOBBY` | C → S | Auth、`eid, epoch`。目前房主可在結算階段讓所有人回到大廳。 |
 | `SHUTDOWN` | S → C | `eid`。Server 關閉前盡力多送幾次。 |
+| `CHAT` | C → S | Auth、`eid, text`。`text` 1～80 個可列印 Unicode 字元，前後不得有空白。Server 以每位玩家的令牌桶限制頻率（一次最多 3 則，之後每 1.5 秒 1 則），超過時回 ERROR。 |
+| `CHAT` | S → C | `eid, n, from, name, text`。`n` 是全房間單調遞增的聊天編號，`from` 是發言者 ID，`name` 一併帶上，發言者離開後仍能顯示。Server 轉發給所有在線玩家（含發言者）。 |
 
 ## 重送、回復與順序
 
-HELLO、READY、START_REQUEST、RETURN_LOBBY、LEAVE 和伺服器的 WELCOME、MATCH_START、ZONE_UPDATE、PLAYER_ELIMINATED、MATCH_END 使用事件重送。預設 250 ms 重送一次，最多保留 6.5 秒。接收端記憶已處理的事件約 19.5 秒。HELLO 收到 ACK 後仍等 WELCOME，以便取回登入憑證。用原 Event ID 重送 HELLO 不會新增角色。INPUT、STATE、LOBBY_STATE 與 PING/PONG 憑下一個新封包回復。一般 ACK 與 ERROR 為盡力送達。
+HELLO、READY、START_REQUEST、RETURN_LOBBY、LEAVE、CHAT 和伺服器的 WELCOME、MATCH_START、ZONE_UPDATE、PLAYER_ELIMINATED、MATCH_END、CHAT 使用事件重送。預設 250 ms 重送一次，最多保留 6.5 秒。接收端記憶已處理的事件約 19.5 秒。HELLO 收到 ACK 後仍等 WELCOME，以便取回登入憑證。用原 Event ID 重送 HELLO 不會新增角色。INPUT、STATE、LOBBY_STATE 與 PING/PONG 憑下一個新封包回復。一般 ACK 與 ERROR 為盡力送達。
+
+聊天需要「可靠且照順序」：事件重送只保證送達，重送的訊息可能比後面的訊息晚到。Client 依 `n` 排序，缺號時暫緩顯示後面的訊息，直到缺的補上；超過重送期限（6.5 秒）仍未補上才跳過。所有玩家因此看到相同順序的對話。
 
 `epoch` 過期的資料不套用。同一個對局內，Client 使用 `tick` 驗證快照順序，`frame` 計算遺失與亂序。LOBBY_STATE 用全伺服器單調增加的 `sync`。可以容忍控制事件和狀態快照互相先到。不同玩家可能收到不同的可靠事件 ID；結果內容和快照對所有人一致。
 
@@ -53,7 +57,7 @@ HELLO、READY、START_REQUEST、RETURN_LOBBY、LEAVE 和伺服器的 WELCOME、M
 
 ```jsonl
 {"v":3,"t":"HELLO","eid":"aaaaaaaaaaaaaaaaaaaaaaaa","name":"Alice","resume":null,"proof":null,"dh":"5b02e7c1f9a43d68"}
-{"v":3,"t":"WELCOME","eid":"bbbbbbbbbbbbbbbbbbbbbbbb","reply":"aaaaaaaaaaaaaaaaaaaaaaaa","id":1,"dh":"8c3f19e24a7d05b6","seal":"24aa633dabfc932cd679f98f","input_seq":0,"dash":0,"ready_rev":0}
+{"v":3,"t":"WELCOME","eid":"bbbbbbbbbbbbbbbbbbbbbbbb","reply":"aaaaaaaaaaaaaaaaaaaaaaaa","id":1,"dh":"8c3f19e24a7d05b6","seal":"24aa633dabfc932cd679f98f","input_seq":0,"dash":0,"ready_rev":0,"chat":0}
 {"v":3,"t":"READY","id":1,"eid":"cccccccccccccccccccccccc","epoch":0,"rev":1,"ready":true,"mac":"a6c1ea28677068aa852360bff2165746"}
 {"v":3,"t":"LOBBY_STATE","sync":7,"epoch":0,"phase":0,"count":0,"max":8,"host":1,"players":[[1,"Alice",0,true,true],[2,"Bob",1,true,true]]}
 {"v":3,"t":"START_REQUEST","id":1,"eid":"dddddddddddddddddddddddd","epoch":0,"mac":"583764b7488fe1e8d96858883c4a3215"}
@@ -72,4 +76,6 @@ HELLO、READY、START_REQUEST、RETURN_LOBBY、LEAVE 和伺服器的 WELCOME、M
 {"v":3,"t":"ERROR","reply":"dddddddddddddddddddddddd","message":"All players must be connected and ready."}
 {"v":3,"t":"RETURN_LOBBY","id":1,"eid":"3456789abcdef0123456789a","epoch":3,"mac":"61c2fb1751a30e7b25cb2e67102fa756"}
 {"v":3,"t":"SHUTDOWN","eid":"456789abcdef0123456789ab"}
+{"v":3,"t":"CHAT","id":1,"eid":"56789abcdef0123456789abc","text":"gl hf 大家加油","mac":"29b97001b2a8f8de6cb1bce9ff60394e"}
+{"v":3,"t":"CHAT","eid":"6789abcdef0123456789abcd","n":7,"from":1,"name":"Alice","text":"gl hf 大家加油"}
 ```

@@ -20,6 +20,7 @@ class GameServer(UDPServer):
         self.epoch = self.sync = self.tick = self.frame = 0
         self.next_lobby = self.next_tick = self.countdown_end = 0.0
         self.match = None
+        self.chat_seq = 0  # numbers chat messages so every client shows them in one order
         self.return_requested = False
         self.result_ready_at = 0.0
         self.rate_started = None
@@ -80,6 +81,9 @@ class GameServer(UDPServer):
         if kind == "LEAVE":
             self.disconnect(p, now, voluntary=True)
             return
+        if kind == "CHAT":
+            self.chat(p, msg["text"], msg["eid"], now)
+            return
         if msg["epoch"] != self.epoch:
             return
         if kind == "READY" and self.phase == LOBBY:
@@ -100,6 +104,20 @@ class GameServer(UDPServer):
                 self.return_requested = True
         elif kind == "INPUT" and self.phase == PLAYING and p.alive:
             queue_input(p, msg["seq"], msg["keys"], msg["dash"], msg["hist"])
+
+    def chat(self, p, text, eid, now):
+        # Token bucket per player: a short burst is fine, flooding the room is not.
+        p.chat_tokens = min(C.CHAT_BURST, p.chat_tokens + (now - p.chat_time) / C.CHAT_INTERVAL)
+        p.chat_time = now
+        if p.chat_tokens < 1:
+            self.error(p.address, "You are sending messages too fast.", eid)
+            return
+        p.chat_tokens -= 1
+        self.chat_seq += 1
+        for member in self.players.members.values():
+            if member.connected:
+                member.reliable.queue("CHAT", now, n=self.chat_seq, name=p.name, text=text,
+                                      **{"from": p.id})
 
     def broadcast(self, message):
         for p in self.players.members.values():

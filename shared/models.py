@@ -16,6 +16,8 @@ class Player:
     address: tuple[str, int]
     last_seen: float
     reliable: Reliability = field(default_factory=Reliability)
+    chat_tokens: float = C.CHAT_BURST
+    chat_time: float = 0.0
     key: bytes = b""  # session key; client datagrams are checked with an HMAC under it
     disconnected: float | None = None
     voluntary: bool = False

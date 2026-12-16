@@ -51,6 +51,17 @@ class ScreenTest(unittest.TestCase):
             game.client.lobby = [[1, "Alice", 0, True, True], [2, "Bob", 1, True, True]]
             game.page = "lobby"
             game.renderer.draw(game, 1)
+            # Chat: Enter opens the field, typed text goes there, Enter sends it as CHAT.
+            game.client.status = "connected"
+            game.client.chat.receive({"n": 1, "from": 2, "name": "Bob", "text": "準備好了 gl"}, 1)
+            game.keydown(pg.K_RETURN, 1)
+            game.edit("hi")
+            self.assertEqual((game.focus, game.chat_text), ("chat", "hi"))
+            game.renderer.draw(game, 1)
+            game.keydown(pg.K_RETURN, 1)
+            self.assertIsNone(game.focus)
+            self.assertTrue(any(m.message["t"] == "CHAT" and m.message["text"] == "hi"
+                                for m in game.client.reliable.pending.values()))
             game.client.adopt(2, PLAYING)
             state = {"time": 0, "left": 150000, "stage": 0, "next": 20000,
                      "zone": [500, 350, 300],
@@ -60,6 +71,9 @@ class ScreenTest(unittest.TestCase):
             game.client.interpolation.push(state, 1)
             game.page = "match"
             game.renderer.draw(game, 1)
+            game.focus = "chat"  # typing in a match stops movement keys and shows the field
+            game.renderer.draw(game, 1)
+            game.focus = None
             game.client.adopt(3, RESULTS)
             game.client.result = {"winners": [1], "ranks": [[1, 1, 42100, 60], [2, 2, 42000, 0]]}
             game.page = "results"
