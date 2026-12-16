@@ -16,6 +16,17 @@ python -m venv .venv
 
 若目前終端機已啟用虛擬環境，也可以執行 `pip install -r requirements.txt`。macOS 和 Linux 的虛擬環境直譯器位於 `.venv/bin/python`。
 
+### 打包成單一 exe（不用安裝 Python）
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-build.txt
+.\.venv\Scripts\python.exe -m tools.build_exe
+```
+
+產生 `dist\LastZone.exe`（約 15 MB）。同學只要這一個檔案，雙擊即可開房或加入，不需要 Python 或任何套件；設定與重連資料存在 `%LOCALAPPDATA%\LastZone`。第一次開房時 Windows 防火牆會詢問 `LastZone.exe`，請允許私人網路。GitHub Actions 每次也會打包一份，在該次執行頁面的 **LastZone-windows** artifact 下載。
+
+`LastZone.exe --self-test`（或 `python -m client.main --self-test`）會自動開房、加入、送出一則聊天並等 Server 回傳，成功時結束碼為 0，用來確認打包結果可用。
+
 ## 啟動一場遊戲
 
 ### 在遊戲裡開房間（不必另開 Server）

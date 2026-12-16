@@ -1,3 +1,4 @@
+from importlib.util import find_spec
 import ipaddress
 import socket
 import time
@@ -51,6 +52,22 @@ class HostedServerTest(unittest.TestCase):
 
     def test_lan_address_is_ipv4(self):
         ipaddress.IPv4Address(lan_address())
+
+
+@unittest.skipUnless(find_spec("pygame"), "Pygame is unavailable in this Python environment.")
+class SelfTestTest(unittest.TestCase):
+    def test_self_test_hosts_joins_and_chats(self):
+        if not loopback_available():
+            self.skipTest("UDP loopback is unavailable.")
+        import os
+        from unittest.mock import patch
+        from client import selftest
+        with patch.dict(os.environ, {"SDL_VIDEODRIVER": "dummy"}):
+            keys = ("LOCALAPPDATA", "LASTZONE_SETTINGS")
+            before = [os.environ.get(key) for key in keys]
+            self.assertEqual(selftest.run(), 0)
+            # The user's own settings and session paths are back afterwards.
+            self.assertEqual([os.environ.get(key) for key in keys], before)
 
 
 if __name__ == "__main__":
