@@ -27,7 +27,8 @@ class Items:
             if clear(x, y, C.ITEM_RADIUS) and all(
                 hypot(x - item.x, y - item.y) >= C.ITEM_RADIUS * 2 for item in self.active
             ):
-                self.active.append(Item(next(self.ids), self.rng.randrange(2), x, y))
+                kind = self.rng.choices(range(4), weights=C.ITEM_WEIGHTS, k=1)[0]
+                self.active.append(Item(next(self.ids), kind, x, y))
                 return
 
     def update(self, elapsed, players, zone):
@@ -45,7 +46,13 @@ class Items:
                     if player.hp >= C.MAX_HP:
                         continue
                     player.hp = min(C.MAX_HP, player.hp + C.HEAL_AMOUNT)
-                else:
+                elif item.kind == 1:
                     player.boost_left = C.BOOST_DURATION
+                elif item.kind == 2:
+                    player.reflect_left = C.REFLECT_DURATION
+                else:
+                    for other in players:
+                        if other is not player and other.alive:
+                            other.lag_left = C.LAG_DURATION
                 self.active.remove(item)
                 break

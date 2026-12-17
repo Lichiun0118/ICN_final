@@ -43,6 +43,8 @@ class Player:
     push_y: int = 0
     push_left: float = 0
     boost_left: float = 0
+    reflect_left: float = 0
+    lag_left: float = 0
 
     @property
     def connected(self):

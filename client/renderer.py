@@ -62,14 +62,18 @@ class Renderer:
 
         latest = c.state or state
         for _, kind, x, y in latest["i"]:
-            ink = MINT if kind == 0 else GOLD
+            ink = (MINT, GOLD, (117, 184, 255), (190, 167, 255))[kind]
             pen.circle((18, 35, 35), (x, y), C.ITEM_RADIUS + 2)
             pen.circle(ink, (x, y), C.ITEM_RADIUS, 2)
             if kind == 0:
                 pen.line(ink, (x - 5, y), (x + 5, y), 2)
                 pen.line(ink, (x, y - 5), (x, y + 5), 2)
-            else:
+            elif kind == 1:
                 pen.lines(ink, False, [(x - 5, y + 3), (x, y - 3), (x + 5, y + 3)], 2)
+            elif kind == 2:
+                pen.circle(ink, (x, y), 4, 2)
+            else:
+                pen.lines(ink, False, [(x - 5, y - 2), (x - 1, y + 3), (x + 1, y - 3), (x + 5, y + 2)], 2)
         colors = {p[0]: C.COLORS[p[2]] for p in c.lobby}
         current_players = {p[0]: p for p in latest["p"]}
         predicted = c.predicted_position(now)
@@ -90,6 +94,10 @@ class Renderer:
                 pen.circle(highlight, (x, y), radius + 4, 2)
             if flags & 8:  # knocked back by a dash
                 pen.circle(RED, (x, y), radius + 8, 2)
+            if flags & 16:  # network lag debuff
+                pen.circle((190, 167, 255), (x, y), radius + 6, 2)
+            if flags & 32:  # reflect shield
+                pen.circle((117, 184, 255), (x, y), radius + 6, 2)
             name = self.name_font.render(player_name(c, pid), True, TEXT)
             k = self.k
             width = name.get_width() / k

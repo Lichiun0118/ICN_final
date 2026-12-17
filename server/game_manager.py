@@ -51,6 +51,7 @@ class Match:
     def __init__(self, roster, rules, rng=None):
         self.players = list(roster)
         rng = rng or Random()
+        self.rng = rng
         self.rules = rules
         self.zone = Zone(rules.duration, rng)
         self.items = Items(rng)
@@ -67,6 +68,7 @@ class Match:
             player.input_reserve = player.input_calm = 0
             player.input_primed = False
             player.dash_left = player.boost_left = 0
+            player.reflect_left = player.lag_left = 0
             player.push_x = player.push_y = player.push_left = 0
         for _ in range(min(3, C.ITEM_LIMIT)):
             self.items.spawn(self.zone)
@@ -102,8 +104,10 @@ class Match:
                and (applied == 0 or len(p.steps) > p.input_reserve)):
             seq, keys, dash = p.steps.popleft()
             p.input_budget -= 1
-            advance_body(p, keys, dash, self.rules.speed, p.boost_left > 0, dt)
-            p.applied_seq = seq
+            frozen = p.lag_left > 0 and (self.steps % 10) < 6
+            if not frozen:
+                advance_body(p, keys, dash, self.rules.speed, p.boost_left > 0, dt)
+                p.applied_seq = seq
             applied += 1
         if p.input_primed and not applied:
             p.input_primed, p.input_calm = False, 0
@@ -113,6 +117,8 @@ class Match:
             if p.input_reserve and p.input_calm >= C.INPUT_RESERVE_DECAY:
                 p.input_reserve, p.input_calm = p.input_reserve - 1, 0
         p.boost_left = max(0, round(p.boost_left - dt, 6))
+        p.reflect_left = max(0, round(p.reflect_left - dt, 6))
+        p.lag_left = max(0, round(p.lag_left - dt, 6))
         if not self.zone.contains(p.x, p.y):
             p.hp = max(0, p.hp - self.rules.damage * dt)
             if p.hp <= 1e-8:
@@ -151,6 +157,14 @@ class Match:
                     continue
                 if distance < 1e-6:
                     dx, dy, distance = 1.0, 0.0, 1.0
+                if target.reflect_left > 0:
+                    target.reflect_left = 0
+                    dasher.push_x = round(-dx / distance * C.KNOCK_SPEED)
+                    dasher.push_y = round(-dy / distance * C.KNOCK_SPEED)
+                    dasher.push_left = C.KNOCK_DURATION
+                    target.dash_left = 0
+                    dasher.dash_left = 0
+                    break
                 target.push_x = round(dx / distance * C.KNOCK_SPEED)
                 target.push_y = round(dy / distance * C.KNOCK_SPEED)
                 target.push_left = C.KNOCK_DURATION

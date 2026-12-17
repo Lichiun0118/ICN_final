@@ -151,7 +151,8 @@ class GameServer(UDPServer):
         elapsed = match.elapsed
         rows = [[p.id, round(p.x), round(p.y), max(1, round(p.hp)) if p.alive else 0,
                  round(p.stamina), int(p.alive) | (int(p.connected) << 1) | (int(p.boost_left > 0) << 2)
-                 | (int(p.push_left > 0) << 3)]
+                 | (int(p.push_left > 0) << 3) | (int(p.lag_left > 0) << 4)
+                 | (int(p.reflect_left > 0) << 5)]
                 for p in match.players]
         self.broadcast(packet("STATE", epoch=self.epoch, tick=self.tick, frame=self.frame,
                               time=round(elapsed * 1000), left=round((self.rules.duration - elapsed) * 1000),
